@@ -50,7 +50,7 @@ const products = [
   "Scrubbers",
   "Quartz Glass Products",
   "Custom Design Glassware",
-  "OEM Glassware Products",
+  "Fractional Distillation Units",
 ];
 
 const indianStatesByRegion = {
@@ -137,6 +137,8 @@ const [exhibitionFilterText, setExhibitionFilterText] = useState("");
 
   const [search, setSearch] = useState("");
   const [companyDirectorySearch, setCompanyDirectorySearch] = useState("");
+  const [productInterestPresence, setProductInterestPresence] = useState("all");
+  const [requirementPresence, setRequirementPresence] = useState("all");
   const [filterExhibition, setFilterExhibition] = useState("");
   const [filterCompany, setFilterCompany] = useState("");
   const [filterYear, setFilterYear] = useState("");
@@ -722,6 +724,22 @@ function startNewVisitor() {
       );
     })
     .sort((a, b) => {
+      // Presence-based sorts always keep visitors with recorded data first.
+      // Direction only changes the order within each group, not the priority.
+      if (sortBy === "product_interest" || sortBy === "additional_requirement") {
+        const hasA = sortBy === "product_interest"
+          ? Array.isArray(a.interests) && a.interests.some((item) => String(item || "").trim())
+          : Boolean(String(a.requirements || "").trim());
+        const hasB = sortBy === "product_interest"
+          ? Array.isArray(b.interests) && b.interests.some((item) => String(item || "").trim())
+          : Boolean(String(b.requirements || "").trim());
+
+        if (hasA !== hasB) return hasA ? -1 : 1;
+
+        const nameComparison = String(a.name || "").localeCompare(String(b.name || ""));
+        return sortOrder === "asc" ? nameComparison : -nameComparison;
+      }
+
       let valueA;
       let valueB;
 
@@ -1232,6 +1250,7 @@ onClick={() => {
                         onClick={() => {
                           setFilterCompany(company.name);
                           setFilterExhibition("");
+                          setExhibitionFilterText("");
                           setFilterState("");
                           setSearch("");
                           setActiveTab("All Visitors");
@@ -1509,6 +1528,7 @@ onClick={() => {
                         className="exhibition-card-button"
                         onClick={() => {
                           setFilterExhibition(exhibition.id);
+                          setExhibitionFilterText(exhibition.exhibition_name);
                           setSearch("");
                           setFilterCompany("");
                           setFilterState("");
@@ -1926,43 +1946,90 @@ onClick={() => {
             </div>
 
             <div className="analytics-panel all-visitors-data-panel">
-              <h3>Product Interests</h3>
-              <p>Products selected by visitors across all exhibitions.</p>
+              <div className="visitor-heading">
+                <div>
+                  <h3>Product Interests</h3>
+                  <p>Products selected by visitors across all exhibitions.</p>
+                </div>
+                <label className="visitor-filter-field">
+                  <span>Product interest recorded</span>
+                  <select
+                    value={productInterestPresence}
+                    onChange={(event) => setProductInterestPresence(event.target.value)}
+                  >
+                    <option value="all">All visitors</option>
+                    <option value="yes">Has product interests</option>
+                    <option value="no">No product interests</option>
+                  </select>
+                </label>
+              </div>
               {(() => {
+                const matchingVisitors = visitors.filter((visitor) => {
+                  const hasInterests = Array.isArray(visitor.interests) &&
+                    visitor.interests.some((item) => String(item || "").trim());
+                  return productInterestPresence === "all" ||
+                    (productInterestPresence === "yes" && hasInterests) ||
+                    (productInterestPresence === "no" && !hasInterests);
+                });
                 const productCounts = {};
-                visitors.forEach((visitor) => {
+                matchingVisitors.forEach((visitor) => {
                   (visitor.interests || []).forEach((product) => {
                     const productName = String(product || "").trim();
                     if (productName) productCounts[productName] = (productCounts[productName] || 0) + 1;
                   });
                 });
                 const productRows = Object.entries(productCounts).sort((a, b) => b[1] - a[1]);
-                return productRows.length === 0 ? (
-                  <p>No product interest data available yet.</p>
-                ) : (
-                  <div className="table-scroll">
-                    <table className="crm-table analytics-data-table">
-                      <thead><tr><th>Product</th><th>Number of Visitors</th></tr></thead>
-                      <tbody>
-                        {productRows.map(([product, count]) => (
-                          <tr key={product}><td>{product}</td><td>{count}</td></tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                return (
+                  <>
+                    <p>{matchingVisitors.length} visitor(s) match this selection.</p>
+                    {productRows.length > 0 ? (
+                      <div className="table-scroll">
+                        <table className="crm-table analytics-data-table">
+                          <thead><tr><th>Product</th><th>Number of Visitors</th></tr></thead>
+                          <tbody>
+                            {productRows.map(([product, count]) => (
+                              <tr key={product}><td>{product}</td><td>{count}</td></tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p>{productInterestPresence === "no"
+                        ? "These visitors have no product interests recorded."
+                        : "No product interest data available for this selection."}</p>
+                    )}
+                  </>
                 );
               })()}
             </div>
 
             <div className="analytics-panel all-visitors-data-panel">
-              <h3>Additional Requirements</h3>
-              <p>Requirements recorded for visitors across all exhibitions.</p>
+              <div className="visitor-heading">
+                <div>
+                  <h3>Additional Requirements</h3>
+                  <p>Requirements recorded for visitors across all exhibitions.</p>
+                </div>
+                <label className="visitor-filter-field">
+                  <span>Additional requirement recorded</span>
+                  <select
+                    value={requirementPresence}
+                    onChange={(event) => setRequirementPresence(event.target.value)}
+                  >
+                    <option value="all">All visitors</option>
+                    <option value="yes">Has requirements</option>
+                    <option value="no">No requirements</option>
+                  </select>
+                </label>
+              </div>
               {(() => {
-                const requirementRows = visitors.filter(
-                  (visitor) => String(visitor.requirements || "").trim()
-                );
+                const requirementRows = visitors.filter((visitor) => {
+                  const hasRequirement = Boolean(String(visitor.requirements || "").trim());
+                  return requirementPresence === "all" ||
+                    (requirementPresence === "yes" && hasRequirement) ||
+                    (requirementPresence === "no" && !hasRequirement);
+                });
                 return requirementRows.length === 0 ? (
-                  <p>No additional requirements recorded yet.</p>
+                  <p>No visitors match this selection.</p>
                 ) : (
                   <div className="table-scroll">
                     <table className="crm-table analytics-data-table">
@@ -1972,7 +2039,7 @@ onClick={() => {
                           <tr key={visitor.id}>
                             <td>{visitor.name || "—"}</td>
                             <td>{visitor.company || "—"}</td>
-                            <td className="crm-notes-cell">{visitor.requirements}</td>
+                            <td className="crm-notes-cell">{String(visitor.requirements || "").trim() || "No requirements recorded"}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -2030,6 +2097,8 @@ onClick={() => {
         );
 
         setFilterExhibition(selected ? selected.id : "");
+        setFilterCompany("");
+        setFilterState("");
       }}
     />
     <datalist id="exhibition-options">
@@ -2050,7 +2119,12 @@ onClick={() => {
       onChange={(event) => setFilterCompany(event.target.value)}
     />
     <datalist id="company-options">
-      {[...new Set(visitors.map((v) => v.company).filter(Boolean))]
+      {[...new Set(
+        visitors
+          .filter((v) => !filterExhibition || v.exhibition_id === filterExhibition)
+          .map((v) => (v.company || "").trim())
+          .filter(Boolean)
+      )]
         .sort()
         .map((company) => (
           <option key={company} value={company} />
@@ -2069,7 +2143,12 @@ onClick={() => {
       onChange={(event) => setFilterState(event.target.value)}
     />
     <datalist id="state-options">
-      {[...new Set(visitors.map((v) => v.state).filter(Boolean))]
+      {[...new Set(
+        visitors
+          .filter((v) => !filterExhibition || v.exhibition_id === filterExhibition)
+          .map((v) => (v.state || "").trim())
+          .filter(Boolean)
+      )]
         .sort()
         .map((state) => (
           <option key={state} value={state} />
@@ -2088,6 +2167,8 @@ onClick={() => {
       <option value="name">Visitor Name</option>
       <option value="company">Company</option>
       <option value="exhibition">Exhibition</option>
+      <option value="product_interest">Product Interests (with interests first)</option>
+      <option value="additional_requirement">Additional Requirements (with requirements first)</option>
     </select>
   </label>
 
