@@ -1,18 +1,87 @@
-
-import { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { supabase } from "./supabase";
 import Dashboard from "./Dashboard.jsx";
 import Login from "./Login.jsx";
+import Home from "./Home.jsx";
+import Quotation from "./Quotation.jsx";
+
+// Shows an error on screen if a page crashes, instead of failing silently.
+class PageErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  componentDidCatch(error, info) {
+    console.error("[APP] Page crashed:", error, info);
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{ padding: 24, fontFamily: "sans-serif" }}>
+          <h2>This page crashed</h2>
+          <pre style={{ whiteSpace: "pre-wrap", color: "#b00020" }}>
+            {String(this.state.error?.stack || this.state.error)}
+          </pre>
+          <button type="button" onClick={this.props.onBack}>
+            Back to Home
+          </button>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
+}
+
+// Stops a click from submitting a form or following a link.
+function stopDefault(event) {
+  if (event && typeof event.preventDefault === "function") {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+}
 
 function App() {
   const [session, setSession] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [currentPage, setCurrentPage] = useState("home");
 
+  const currentPageRef = useRef("home");
+  const historyReadyRef = useRef(false);
+
+  function changePage(page) {
+    console.log("[APP] page →", page);
+    currentPageRef.current = page;
+    setCurrentPage(page);
+  }
+
+  // LOG PAGE LOADS AND UNLOADS
+  useEffect(() => {
+    const nav = performance.getEntriesByType("navigation")[0];
+    console.log("[APP] app loaded, load type:", nav?.type);
+
+    function onPageHide(event) {
+      console.log("[APP] page is UNLOADING, bfcache:", event.persisted);
+    }
+
+    window.addEventListener("pagehide", onPageHide);
+    return () => window.removeEventListener("pagehide", onPageHide);
+  }, []);
+
+  // CHECK LOGIN SESSION
   useEffect(() => {
     async function checkSession() {
       const { data, error } = await supabase.auth.getSession();
 
-      if (!error) {
+      if (error) {
+        console.log("[APP] getSession error:", error.message);
+      } else {
         setSession(data.session);
       }
 
@@ -23,8 +92,14 @@ function App() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    } = supabase.auth.onAuthStateChange((event, newSession) => {
+      console.log("[APP] auth event:", event, "logged in:", Boolean(newSession));
       setSession(newSession);
+
+      if (!newSession) {
+        historyReadyRef.current = false;
+        changePage("home");
+      }
     });
 
     return () => {
@@ -32,41 +107,61 @@ function App() {
     };
   }, []);
 
-  // Create browser history for Dashboard -> Overview -> Login
+  const isLoggedIn = Boolean(session);
+
+  // SET UP BROWSER HISTORY AFTER LOGIN
   useEffect(() => {
-    if (!session) return;
+    if (!isLoggedIn) {
+      historyReadyRef.current = false;
+      return;
+    }
 
-    const currentUrl =
-      window.location.pathname +
-      window.location.search +
-      window.location.hash;
+    if (!historyReadyRef.current) {
+      historyReadyRef.current = true;
 
-    window.history.replaceState(
-      { appScreen: "login" },
-      "",
-      currentUrl
-    );
+      const currentUrl =
+        window.location.pathname +
+        window.location.search +
+        window.location.hash;
 
-    window.history.pushState(
-      { appScreen: "overview" },
-      "",
-      currentUrl
-    );
+      window.history.replaceState({ appScreen: "login" }, "", currentUrl);
+      window.history.pushState({ appScreen: "home" }, "", currentUrl);
 
-    window.history.pushState(
-      { appScreen: "dashboard" },
-      "",
-      currentUrl
-    );
+      changePage("home");
+    }
 
     function handlePopState(event) {
-      if (event.state?.appScreen === "overview") {
-        window.dispatchEvent(
-          new Event("app-back-to-overview")
-        );
+      const screen = event.state?.appScreen;
+      console.log("[APP] popstate:", screen);
+
+      if (!screen) return;
+
+      if (screen === "overview") {
+        if (currentPageRef.current === "dashboard") {
+          window.dispatchEvent(new Event("app-back-to-overview"));
+        } else {
+          changePage("dashboard");
+        }
+        return;
       }
 
-      if (event.state?.appScreen === "login") {
+      if (screen === "home") {
+        changePage("home");
+        return;
+      }
+
+      if (screen === "dashboard") {
+        changePage("dashboard");
+        return;
+      }
+
+      if (screen === "quotation") {
+        changePage("quotation");
+        return;
+      }
+
+      if (screen === "login") {
+        console.log("[APP] signing out because Back reached login");
         supabase.auth.signOut();
       }
     }
@@ -76,9 +171,63 @@ function App() {
     return () => {
       window.removeEventListener("popstate", handlePopState);
     };
-  }, [Boolean(session)]);
+  }, [isLoggedIn]);
 
-  // Ask for confirmation when leaving or closing the website
+  // OPEN EXHIBITION DASHBOARD
+  function openDashboard(event) {
+    stopDefault(event);
+    console.log("[APP] Dashboard button clicked");
+
+    if (currentPageRef.current === "dashboard") return;
+
+    const currentUrl = window.location.href;
+
+    window.history.pushState({ appScreen: "overview" }, "", currentUrl);
+    window.history.pushState({ appScreen: "dashboard" }, "", currentUrl);
+
+    changePage("dashboard");
+  }
+
+  // OPEN QUOTATIONS
+  function openQuotations(event) {
+    stopDefault(event);
+    console.log("[APP] Quotations button clicked");
+
+    if (currentPageRef.current === "quotation") return;
+
+    window.history.pushState(
+      { appScreen: "quotation" },
+      "",
+      window.location.href
+    );
+
+    changePage("quotation");
+  }
+
+  // RETURN TO HOME FROM QUOTATIONS
+  function returnHome(event) {
+    stopDefault(event);
+
+    if (window.history.state?.appScreen === "quotation") {
+      window.history.back();
+    } else {
+      changePage("home");
+    }
+  }
+
+  // LOGOUT
+  async function logout(event) {
+    stopDefault(event);
+    console.log("[APP] Logout clicked");
+
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      alert(error.message);
+    }
+  }
+
+  // CONFIRM BEFORE CLOSING OR LEAVING WEBSITE
   useEffect(() => {
     function confirmLeaving(event) {
       event.preventDefault();
@@ -100,7 +249,29 @@ function App() {
     return <Login onLogin={() => {}} onBack={() => {}} />;
   }
 
-  return <Dashboard />;
+  if (currentPage === "home") {
+    return (
+      <Home
+        onOpenDashboard={openDashboard}
+        onOpenQuotations={openQuotations}
+        onLogout={logout}
+      />
+    );
+  }
+
+  if (currentPage === "quotation") {
+    return (
+      <PageErrorBoundary onBack={() => changePage("home")}>
+        <Quotation onClose={returnHome} />
+      </PageErrorBoundary>
+    );
+  }
+
+  return (
+    <PageErrorBoundary onBack={() => changePage("home")}>
+      <Dashboard />
+    </PageErrorBoundary>
+  );
 }
 
 export default App;

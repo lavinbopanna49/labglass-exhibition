@@ -1,0 +1,127 @@
+/* HS MARTIN - GLOBAL TOASTS AND CUSTOM DIALOGS */
+.hs-toast-region {
+  position: fixed;
+  top: 22px;
+  right: 22px;
+  z-index: 30000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(390px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.hs-toast {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 12px;
+  padding: 15px 44px 15px 17px;
+  border: 1px solid #dbe4ed;
+  border-left: 4px solid #64748b;
+  border-radius: 11px;
+  background: #ffffff;
+  color: #243447;
+  box-shadow: 0 12px 35px rgba(15, 35, 55, 0.16);
+  animation: hs-toast-in 180ms ease-out;
+  pointer-events: auto;
+}
+.hs-toast-success { border-left-color: #16804a; }
+.hs-toast-error { border-left-color: #c83b45; }
+.hs-toast-warning { border-left-color: #c28a19; }
+.hs-toast-info { border-left-color: #2876a8; }
+.hs-toast-label {
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  color: #64748b;
+}
+.hs-toast-success .hs-toast-label { color: #16804a; }
+.hs-toast-error .hs-toast-label { color: #c83b45; }
+.hs-toast-warning .hs-toast-label { color: #9a6700; }
+.hs-toast-info .hs-toast-label { color: #2876a8; }
+.hs-toast p { grid-column: 1 / -1; margin: 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.hs-toast-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #64748b;
+  font-size: 22px;
+  cursor: pointer;
+}
+.hs-toast-close:hover { background: #f1f5f9; color: #243447; }
+.hs-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 31000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(13, 30, 46, 0.48);
+  backdrop-filter: blur(3px);
+  animation: hs-fade-in 140ms ease-out;
+}
+.hs-dialog {
+  width: min(440px, 100%);
+  padding: 28px;
+  border: 1px solid rgba(219, 228, 237, 0.9);
+  border-radius: 16px;
+  background: #ffffff;
+  color: #243447;
+  box-shadow: 0 24px 70px rgba(8, 24, 40, 0.24);
+  animation: hs-dialog-in 160ms ease-out;
+}
+.hs-dialog-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 17px;
+  border-radius: 12px;
+  background: #e8f1f8;
+  color: #174a75;
+  font-size: 16px;
+  font-weight: 800;
+}
+.hs-dialog-mark.is-danger { background: #fff0f0; color: #c83b45; }
+.hs-dialog h2 { margin: 0; color: #1e3448; font-size: 20px; line-height: 1.3; }
+.hs-dialog-message { margin: 10px 0 0; color: #64748b; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.hs-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 25px; }
+.hs-dialog-actions button {
+  min-height: 41px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, transform 140ms ease;
+}
+.hs-dialog-actions button:active { transform: translateY(1px); }
+.hs-dialog-cancel { background: #edf2f7; color: #42566b; }
+.hs-dialog-cancel:hover { background: #e2e8f0; }
+.hs-dialog-confirm { background: #174a75; color: #ffffff; }
+.hs-dialog-confirm:hover { background: #123b5e; }
+.hs-dialog-confirm.is-danger { background: #c83b45; }
+.hs-dialog-confirm.is-danger:hover { background: #a92e37; }
+.hs-dialog-input-label { display: block; margin: 18px 0 7px; color: #34495e; font-size: 13px; font-weight: 700; }
+.hs-dialog input { display: block; width: 100%; min-height: 43px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; color: #243447; font: inherit; }
+.hs-dialog input:focus { outline: none; border-color: #2876a8; box-shadow: 0 0 0 3px rgba(40, 118, 168, 0.12); }
+@keyframes hs-toast-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes hs-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hs-dialog-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@media (max-width: 560px) {
+  .hs-toast-region { top: 12px; right: 12px; width: calc(100vw - 24px); }
+  .hs-dialog { padding: 23px 20px; }
+  .hs-dialog-actions { flex-direction: column-reverse; }
+  .hs-dialog-actions button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hs-toast, .hs-dialog-backdrop, .hs-dialog { animation: none; }
+}

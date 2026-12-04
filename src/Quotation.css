@@ -1,0 +1,957 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+/* =========================================
+   GLOBAL
+========================================= */
+
+* {
+  box-sizing: border-box;
+}
+
+.quotation-page {
+  min-height: 100vh;
+  padding: 28px 5%;
+  background: #edf7f1;
+  color: #203b31;
+  font-family: 'Inter', 'Segoe UI', sans-serif;
+}
+
+/* =========================================
+   TOP HEADER
+========================================= */
+
+.quotation-toolbar {
+  max-width: 1320px;
+  min-height: 76px;
+  margin: 0 auto 32px;
+  padding: 13px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  background: #ffffff;
+  border: 1px solid #e2eee6;
+  border-radius: 13px;
+  box-shadow: 0 4px 18px rgba(31, 75, 51, 0.04);
+}
+
+.quotation-toolbar > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.quotation-toolbar > div:first-child strong {
+  color: #183f30;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.quotation-toolbar > div:first-child span {
+  color: #82978a;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.quotation-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* =========================================
+   BUTTONS
+========================================= */
+
+.quotation-primary-button,
+.quotation-secondary-button {
+  min-height: 40px;
+  padding: 10px 17px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.quotation-primary-button {
+  background: #21845c;
+  border: 1px solid #21845c;
+  color: #ffffff;
+}
+
+.quotation-primary-button:hover {
+  background: #176b49;
+  border-color: #176b49;
+  box-shadow: 0 5px 13px rgba(33, 132, 92, 0.16);
+  transform: translateY(-1px);
+}
+
+.quotation-primary-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.quotation-secondary-button {
+  background: #ffffff;
+  border: 1px solid #dce9e0;
+  color: #52695b;
+}
+
+.quotation-secondary-button:hover {
+  background: #f1f8f3;
+  border-color: #a9cbb5;
+  color: #176b49;
+}
+
+/* =========================================
+   MANAGEMENT HOME
+========================================= */
+
+.quotation-management-content,
+.quotation-list-content {
+  width: 100%;
+  max-width: 1160px;
+  margin: 65px auto;
+  padding: 10px 15px;
+}
+
+.quotation-management-heading {
+  margin-bottom: 40px;
+  animation: quotationFadeUp 0.5s ease both;
+}
+
+.quotation-management-heading p {
+  margin: 0 0 12px;
+  color: #26835b;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.quotation-management-heading h1,
+.quotation-list-content h1 {
+  margin: 0;
+  color: #183f30;
+  font-size: clamp(30px, 4vw, 43px);
+  font-weight: 800;
+  letter-spacing: -1.5px;
+}
+
+.quotation-management-heading span,
+.quotation-list-subtitle {
+  display: block;
+  margin-top: 13px;
+  color: #7a9082;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* MANAGEMENT CARDS */
+
+.quotation-management-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  animation: quotationFadeUp 0.7s ease both;
+}
+
+.quotation-management-card {
+  position: relative;
+  min-height: 225px;
+  padding: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 15px;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #e0ede4;
+  border-radius: 15px;
+  box-shadow: 0 5px 20px rgba(31, 75, 51, 0.035);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: all 0.25s ease;
+}
+
+.quotation-management-card::after {
+  content: "";
+  position: absolute;
+  width: 150px;
+  height: 150px;
+  top: -75px;
+  right: -65px;
+  border-radius: 50%;
+  background: #eaf6ee;
+  transition: transform 0.3s ease;
+}
+
+.quotation-management-card:hover {
+  transform: translateY(-5px);
+  border-color: #b7d9c2;
+  box-shadow: 0 15px 35px rgba(31, 75, 51, 0.09);
+}
+
+.quotation-management-card:hover::after {
+  transform: scale(1.3);
+}
+
+.quotation-management-icon {
+  position: relative;
+  z-index: 1;
+  width: 54px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #eaf6ee;
+  color: #21845c;
+  font-size: 27px;
+  font-weight: 600;
+}
+
+.quotation-management-card strong {
+  position: relative;
+  z-index: 1;
+  color: #214735;
+  font-size: 20px;
+  font-weight: 750;
+}
+
+.quotation-management-card > span:last-child {
+  position: relative;
+  z-index: 1;
+  max-width: 380px;
+  color: #819487;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+/* =========================================
+   ALL QUOTATIONS
+========================================= */
+
+.quotation-list-content {
+  margin-top: 48px;
+  animation: quotationFadeUp 0.5s ease both;
+}
+
+.quotation-list-subtitle {
+  margin-bottom: 28px;
+}
+
+.quotation-list-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 28px;
+  background: #ffffff;
+  border: 1px solid #e1ece4;
+  border-radius: 13px;
+  box-shadow: 0 5px 20px rgba(31, 75, 51, 0.04);
+}
+
+.quotation-list-table {
+  width: 100%;
+  min-width: 650px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.quotation-list-table th,
+.quotation-list-table td {
+  padding: 17px 20px;
+  text-align: left;
+  border-bottom: 1px solid #edf2ee;
+}
+
+.quotation-list-table th {
+  background: #eaf5ed;
+  color: #315b43;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.quotation-list-table td {
+  color: #52695b;
+}
+
+.quotation-list-table td:first-child {
+  color: #237a54;
+  font-weight: 700;
+}
+
+.quotation-list-table tbody tr {
+  transition: background 0.15s ease;
+}
+
+.quotation-list-table tbody tr:hover {
+  background: #f5faf6;
+}
+
+.quotation-list-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* EMPTY STATE */
+
+.quotation-empty-state {
+  margin-top: 28px;
+  padding: 65px 25px;
+  background: #ffffff;
+  border: 1px solid #e1ece4;
+  border-radius: 14px;
+  text-align: center;
+  box-shadow: 0 5px 20px rgba(31, 75, 51, 0.035);
+}
+
+.quotation-empty-state h3 {
+  margin: 0 0 10px;
+  color: #244b36;
+  font-size: 19px;
+}
+
+.quotation-empty-state p {
+  margin: 0 0 22px;
+  color: #819487;
+  font-size: 13px;
+}
+
+/* =========================================
+   QUOTATION DOCUMENT
+========================================= */
+
+.quotation-sheet {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 55px;
+  background: #ffffff;
+  border: 1px solid #e4eee7;
+  border-radius: 15px;
+  box-shadow: 0 10px 35px rgba(31, 75, 51, 0.07);
+}
+
+.quotation-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 25px;
+  margin-bottom: 28px;
+}
+
+.quotation-header h1 {
+  margin: 0;
+  color: #183f30;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.quotation-header p {
+  margin: 8px 0 0;
+  color: #829487;
+  font-size: 12px;
+}
+
+.quotation-heading {
+  text-align: right;
+}
+
+.quotation-heading h2 {
+  margin: 0;
+  color: #21845c;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.quotation-heading p {
+  margin-top: 8px;
+  color: #52695b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.quotation-sheet hr {
+  height: 2px;
+  margin: 25px 0;
+  background: #21845c;
+  border: none;
+  opacity: 0.8;
+}
+
+/* =========================================
+   QUOTATION META
+========================================= */
+
+.quotation-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 25px;
+  margin-bottom: 35px;
+}
+
+.quotation-meta > div,
+.quotation-customer-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quotation-meta label,
+.quotation-customer label {
+  color: #829487;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.quotation-meta strong,
+.quotation-customer strong {
+  color: #294c38;
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.quotation-meta input {
+  max-width: 160px;
+}
+
+/* =========================================
+   CUSTOMER DETAILS
+========================================= */
+
+.quotation-customer {
+  margin-bottom: 38px;
+  padding: 25px;
+  background: #f3f9f5;
+  border: 1px solid #e0ede4;
+  border-radius: 11px;
+}
+
+.quotation-customer h3,
+.quotation-products h3,
+.quotation-notes h3 {
+  margin: 0 0 20px;
+  color: #24573c;
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.quotation-customer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 25px 22px;
+}
+
+/* =========================================
+   PRODUCTS & PRICING
+========================================= */
+
+.quotation-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 17px;
+}
+
+.quotation-section-heading h3 {
+  margin: 0;
+}
+
+.add-item-button {
+  padding: 9px 15px;
+  background: #edf7f0;
+  border: 1px solid #c9e2d1;
+  border-radius: 7px;
+  color: #21845c;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.add-item-button:hover {
+  background: #21845c;
+  border-color: #21845c;
+  color: #ffffff;
+}
+
+.quotation-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e2ece5;
+  border-radius: 9px;
+}
+
+.quotation-table {
+  width: 100%;
+  min-width: 850px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.quotation-table th {
+  padding: 14px 11px;
+  background: #e8f4ec;
+  color: #315b43;
+  text-align: left;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.quotation-table td {
+  padding: 10px;
+  border-bottom: 1px solid #edf2ee;
+  color: #52695b;
+  vertical-align: middle;
+}
+
+.quotation-table tbody tr:nth-child(even) {
+  background: #f8fbf9;
+}
+
+.quotation-table tbody tr:hover {
+  background: #f0f8f2;
+}
+
+.quotation-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.quotation-table input {
+  width: 100%;
+  min-width: 65px;
+  padding: 9px 8px;
+  background: #ffffff;
+  border: 1px solid #dce8df;
+  border-radius: 6px;
+  color: #294c38;
+  font-family: inherit;
+  font-size: 11px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.quotation-table input:focus,
+.quotation-totals input:focus,
+.printable-input:focus {
+  outline: none;
+  border-color: #55a77a;
+  box-shadow: 0 0 0 3px rgba(65, 151, 101, 0.12);
+}
+
+.amount-cell {
+  color: #237a54 !important;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.remove-item-button {
+  padding: 7px 10px;
+  background: #fff4f2;
+  border: 1px solid #f2d6d1;
+  border-radius: 6px;
+  color: #bd5146;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.remove-item-button:hover {
+  background: #fbe5e1;
+  border-color: #eabcb5;
+}
+
+/* =========================================
+   NOTES AND TOTALS
+========================================= */
+
+.quotation-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 370px;
+  gap: 40px;
+  margin-top: 42px;
+}
+
+.quotation-notes h3 {
+  margin: 0 0 12px;
+}
+
+.quotation-notes textarea {
+  width: 100%;
+  min-height: 90px;
+  margin-bottom: 25px;
+  padding: 13px;
+  resize: vertical;
+  background: #ffffff;
+  border: 1px solid #dce8df;
+  border-radius: 7px;
+  color: #294c38;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.quotation-totals {
+  height: fit-content;
+  padding: 22px;
+  background: #f3f9f5;
+  border: 1px solid #e0ede4;
+  border-radius: 11px;
+}
+
+.quotation-totals > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e1ece4;
+  color: #63796a;
+  font-size: 12px;
+}
+
+.quotation-totals strong {
+  color: #294c38;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.quotation-totals input {
+  width: 85px;
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid #dce8df;
+  border-radius: 6px;
+  color: #294c38;
+  font-family: inherit;
+  font-size: 12px;
+  text-align: right;
+}
+
+.quotation-totals .quotation-grand-total {
+  margin-top: 13px;
+  padding: 17px 14px;
+  background: #21845c;
+  border: none;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.quotation-grand-total strong {
+  color: #ffffff;
+  font-size: 18px;
+}
+
+/* =========================================
+   QUOTATION FOOTER
+========================================= */
+
+.quotation-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 25px;
+  margin-top: 55px;
+  padding-top: 27px;
+  border-top: 1px solid #e2ece5;
+}
+
+.quotation-footer strong {
+  color: #294c38;
+  font-size: 13px;
+}
+
+.quotation-footer p {
+  color: #829487;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.quotation-signature {
+  min-width: 200px;
+  text-align: right;
+}
+
+.quotation-signature strong {
+  display: block;
+  margin-top: 45px;
+  font-size: 12px;
+}
+
+/* =========================================
+   MESSAGES AND NOTIFICATIONS
+========================================= */
+
+.quotation-message {
+  min-height: 100vh;
+  padding: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  background: #edf7f1;
+  color: #294c38;
+  text-align: center;
+}
+
+.quotation-message h2 {
+  color: #183f30;
+}
+
+.quotation-message p {
+  max-width: 550px;
+  color: #718779;
+  line-height: 1.7;
+}
+
+.quotation-message button {
+  padding: 11px 18px;
+  background: #21845c;
+  border: none;
+  border-radius: 7px;
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.quotation-save-message,
+.quotation-management-note {
+  max-width: 1100px;
+  margin: 12px auto;
+  padding: 14px 18px;
+  background: #e3f5e9;
+  border: 1px solid #c5e6cf;
+  border-radius: 8px;
+  color: #236a43;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* =========================================
+   ANIMATION
+========================================= */
+
+@keyframes quotationFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* =========================================
+   RESPONSIVE
+========================================= */
+
+@media (max-width: 900px) {
+  .quotation-sheet {
+    padding: 35px 25px;
+  }
+
+  .quotation-bottom {
+    grid-template-columns: 1fr;
+  }
+
+  .quotation-totals {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 700px) {
+  .quotation-page {
+    padding: 14px;
+  }
+
+  .quotation-toolbar {
+    padding: 15px;
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .quotation-toolbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .quotation-toolbar-actions button {
+    flex: 1;
+  }
+
+  .quotation-management-content,
+  .quotation-list-content {
+    margin: 35px auto;
+    padding: 5px;
+  }
+
+  .quotation-management-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .quotation-management-card {
+    min-height: 195px;
+  }
+
+  .quotation-customer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .quotation-meta {
+    gap: 15px;
+  }
+}
+
+@media (max-width: 520px) {
+  .quotation-sheet {
+    padding: 25px 17px;
+    border-radius: 10px;
+  }
+
+  .quotation-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .quotation-header h1 {
+    font-size: 26px;
+  }
+
+  .quotation-heading {
+    text-align: left;
+  }
+
+  .quotation-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .quotation-customer-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .quotation-customer {
+    padding: 18px;
+  }
+
+  .quotation-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .quotation-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .quotation-signature {
+    text-align: left;
+  }
+
+  .quotation-management-heading h1,
+  .quotation-list-content h1 {
+    font-size: 31px;
+  }
+}
+
+/* =========================================
+   PDF / PRINT
+   Keep quotation document white.
+========================================= */
+
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .quotation-page {
+    padding: 0;
+    background: #ffffff !important;
+  }
+
+  .quotation-toolbar,
+  .no-print {
+    display: none !important;
+  }
+
+  .quotation-save-message {
+    display: none !important;
+  }
+
+  .quotation-sheet {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .quotation-table-wrapper {
+    overflow: visible;
+  }
+
+  .quotation-table {
+    min-width: 0;
+    font-size: 10px;
+  }
+
+  .quotation-table th,
+  .quotation-table td {
+    padding: 7px 5px;
+  }
+
+  .quotation-table input,
+  .quotation-totals input,
+  .quotation-notes textarea,
+  .quotation-meta input {
+    padding: 2px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #000000;
+    appearance: none;
+    resize: none;
+  }
+
+  .quotation-sheet,
+  .quotation-customer,
+  .quotation-totals,
+  .quotation-table tr {
+    break-inside: avoid;
+  }
+}
