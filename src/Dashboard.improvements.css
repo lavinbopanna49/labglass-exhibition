@@ -1,0 +1,373 @@
+/* =====================================================================
+   Dashboard.improvements.css
+   Sits on top of Dashboard.css (load it AFTER). It keeps your existing
+   look, colours and layout, and only fixes mismatches and adds polish.
+   No imports, no dependency on theme.css.
+   ===================================================================== */
+
+/* ---------------------------------------------------------------------
+   1. FIXES: things that are currently unstyled or wrong
+   --------------------------------------------------------------------- */
+
+/* Phone sidebar was white with pale text (nearly invisible).
+   Give it the same navy as desktop. */
+@media (max-width: 768px) {
+  .dashboard .sidebar {
+    background: linear-gradient(180deg, #123451 0%, #0b2942 100%);
+  }
+}
+
+/* The small 2-3 column tables on the Product Interests page were forced
+   to the 1250px minimum of the big visitor table. */
+.dashboard .crm-table.analytics-data-table {
+  min-width: 0;
+}
+
+/* Table looked draggable (grab cursor) but nothing is draggable. */
+.dashboard .table-scroll,
+.dashboard .table-scroll:active {
+  cursor: auto;
+}
+
+/* Empty profile strip at the bottom of the sidebar (a line with nothing in it) */
+.dashboard .sidebar-profile:has(> .sidebar-profile-info:empty) {
+  display: none;
+}
+
+/* Orders & Feedback: your CSS targets .orders-feedback-section, but the
+   page uses .orders-feedback, so the emoji buttons, order value box and
+   text areas were never styled. Same design, correct class. */
+.dashboard .orders-feedback .visitor-card {
+  max-width: 760px;
+  padding: 24px;
+  border: 1px solid #dce5ee;
+  border-radius: 14px;
+}
+
+.dashboard .orders-feedback .visitor-card h3 {
+  margin: 0 0 12px;
+  color: #174a75;
+  font-size: 20px;
+}
+
+.dashboard .orders-feedback .visitor-card h4 {
+  margin: 18px 0 10px;
+  color: #34495e;
+  font-size: 15px;
+}
+
+.dashboard .orders-feedback .visitor-card textarea {
+  width: 100%;
+  max-width: none;
+  min-height: 75px;
+  padding: 12px 14px;
+  border: 1px solid #d6dee7;
+  border-radius: 9px;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.dashboard .orders-feedback .visitor-card textarea:focus,
+.dashboard .order-value-field input:focus {
+  outline: none;
+  border-color: #2876a8;
+  box-shadow: 0 0 0 3px rgba(40, 118, 168, 0.12);
+}
+
+.dashboard .order-value-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+}
+
+.dashboard .order-value-field span {
+  color: #174a75;
+  font-weight: 700;
+}
+
+.dashboard .order-value-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.dashboard .satisfaction-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.dashboard .satisfaction-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 88px;
+  padding: 12px 10px;
+  background: #f7f9fc;
+  border: 1px solid #dce5ee;
+  border-radius: 12px;
+  color: #34495e;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.dashboard .satisfaction-option span {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.dashboard .satisfaction-option small {
+  font-size: 12px;
+}
+
+.dashboard .satisfaction-option:hover {
+  background: #edf5fb;
+  border-color: #2876a8;
+}
+
+.dashboard .satisfaction-option.selected {
+  background: #e8f2fa;
+  border: 2px solid #174a75;
+  color: #174a75;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(23, 74, 117, 0.12);
+}
+
+@media (max-width: 600px) {
+  .dashboard .satisfaction-option {
+    flex: 1;
+    min-width: 72px;
+  }
+}
+
+/* All Companies table: it had no heading style or row lines of its own */
+.dashboard .company-directory-table-wrap {
+  border: 1px solid #e5eaf0;
+  border-radius: 12px;
+}
+
+.dashboard .company-directory-table th {
+  background: #f4f6f9;
+  border-bottom: 1px solid #e4e7ec;
+  color: #475467;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dashboard .company-directory-table td {
+  border-bottom: 1px solid #edf0f4;
+  color: #344054;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.dashboard .company-directory-table tbody tr {
+  transition: background 0.15s ease;
+}
+
+.dashboard .company-directory-table tbody tr:hover {
+  background: #f7f9fc;
+}
+
+.dashboard .company-directory-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* The company search box uses inline styles, so its focus colour needs !important */
+.dashboard input[type="search"]:focus {
+  outline: none !important;
+  border-color: #4386c5 !important;
+  box-shadow: 0 0 0 3px rgba(67, 134, 197, 0.12);
+}
+
+/* ---------------------------------------------------------------------
+   2. FORMS (New Visitor, Edit Visitor, Create Exhibition)
+   The fields sit directly inside the form, so the old 28px gap pushed
+   every label far away from its own field. Tighter, easier to scan.
+   --------------------------------------------------------------------- */
+
+.dashboard .visitor-entry-form {
+  gap: 8px;
+  max-width: 760px;
+  margin-top: 20px;
+}
+
+.dashboard .visitor-entry-form > label {
+  margin-top: 12px;
+  color: #34495e;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dashboard .visitor-entry-form > h3 {
+  margin: 22px 0 4px;
+  color: #174a75;
+  font-size: 16px;
+}
+
+/* Previous / Next / Cancel were plain grey browser buttons */
+.dashboard .visitor-entry-form button[type="button"] {
+  padding: 10px 20px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #174a75;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.dashboard .visitor-entry-form button[type="button"]:hover:not(:disabled) {
+  background: #edf3fa;
+  border-color: #9bb6cc;
+}
+
+.dashboard .visitor-entry-form button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dashboard .visitor-entry-form > button {
+  align-self: flex-start;
+}
+
+.dashboard .visitor-entry-form button[type="submit"] {
+  margin-top: 14px;
+}
+
+/* Product choices as tidy selectable tiles */
+.dashboard .product-list {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.dashboard .product-option {
+  align-items: center;
+  padding: 10px 12px;
+  background: #f7f9fc;
+  border: 1px solid #e1e7ef;
+  border-radius: 9px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.dashboard .product-option input {
+  margin: 0;
+}
+
+.dashboard .product-option:hover {
+  background: #eef4fb;
+  border-color: #b8cbe0;
+}
+
+.dashboard .product-option:has(input:checked) {
+  background: #e8f2fa;
+  border-color: #2876a8;
+  color: #174a75;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------------
+   3. POLISH: spacing, headings, hover and focus
+   --------------------------------------------------------------------- */
+
+/* Section headings that sit directly in a section */
+.dashboard .visitor-section > h2 {
+  margin: 0 0 14px;
+  color: #172b4d;
+  font-size: 21px;
+}
+
+.dashboard .visitor-section > h2 + p {
+  margin: -6px 0 16px;
+  color: #718096;
+  font-size: 14px;
+}
+
+/* Overview stat cards */
+.dashboard .stats .stat-card {
+  border: 1px solid #e5eaf1;
+}
+
+.dashboard .stats .stat-card p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dashboard .stats .stat-card h2 {
+  margin: 0;
+  color: #172b4d;
+  line-height: 1.1;
+}
+
+.dashboard .analytics-link-card:hover span {
+  text-decoration: underline;
+}
+
+/* Table text and numbers */
+.dashboard .crm-table tbody td {
+  overflow-wrap: anywhere;
+}
+
+.dashboard .crm-table .crm-name-cell {
+  overflow-wrap: normal;
+}
+
+.dashboard .crm-table,
+.dashboard .analytics-summary-card strong,
+.dashboard .stat-card h2 {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clear keyboard focus on every button and link */
+.dashboard button:focus-visible,
+.dashboard a:focus-visible {
+  outline: 2px solid #2876a8;
+  outline-offset: 2px;
+}
+
+.dashboard .menu-item:focus-visible {
+  outline-color: #ffffff;
+  outline-offset: -2px;
+}
+
+/* Friendlier hover on fields that did not have one */
+.dashboard .visitor-entry-form > input:not([type="checkbox"]):hover,
+.dashboard .visitor-entry-form > select:hover,
+.dashboard .visitor-entry-form > textarea:hover,
+.dashboard .visitor-filter-field input:hover,
+.dashboard .visitor-filter-field select:hover {
+  border-color: #9bb6cc;
+}
+
+.dashboard input::placeholder,
+.dashboard textarea::placeholder {
+  color: #9aa7b8;
+  opacity: 1;
+}
+
+.dashboard input:disabled,
+.dashboard select:disabled,
+.dashboard textarea:disabled {
+  background: #f1f5f9;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+/* Crisper text */
+.dashboard {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
