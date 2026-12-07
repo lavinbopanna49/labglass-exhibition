@@ -282,8 +282,6 @@ export default function Quotation({ onClose }) {
 
   // Products & pricing
   const [items, setItems] = useState([createItem()]);
-  const [bulkItemsText, setBulkItemsText] = useState("");
-  const [bulkItemsMessage, setBulkItemsMessage] = useState("");
   const [discount, setDiscount] = useState(0);
   const [gstRate, setGstRate] = useState(18);
   const [showGstInTotals, setShowGstInTotals] = useState(false);
@@ -295,7 +293,6 @@ export default function Quotation({ onClose }) {
   const [payments, setPayments] = useState(DEFAULTS.payments);
   const [forTerms, setForTerms] = useState(DEFAULTS.forTerms);
   const [validity, setValidity] = useState(DEFAULTS.validity);
-  const [notes, setNotes] = useState("");
 
   const taxes = `GST @ ${Number(gstRate) || 0}% Extra`;
 
@@ -404,8 +401,6 @@ export default function Quotation({ onClose }) {
     setIntro(DEFAULTS.intro);
     setClosing(DEFAULTS.closing);
     setItems([createItem()]);
-    setBulkItemsText("");
-    setBulkItemsMessage("");
     setDiscount(0);
     setGstRate(18);
     setShowGstInTotals(false);
@@ -415,7 +410,6 @@ export default function Quotation({ onClose }) {
     setPayments(DEFAULTS.payments);
     setForTerms(DEFAULTS.forTerms);
     setValidity(DEFAULTS.validity);
-    setNotes("");
     setSaveMessage("");
     setEditingQuotationId(null);
     navigateQuotationMode(nextMode);
@@ -503,8 +497,6 @@ export default function Quotation({ onClose }) {
     setIntro(data.intro ?? DEFAULTS.intro);
     setClosing(data.closing ?? DEFAULTS.closing);
     setItems(Array.isArray(data.items) && data.items.length ? data.items : [createItem()]);
-    setBulkItemsText("");
-    setBulkItemsMessage("");
     setDiscount(data.discount ?? 0);
     setGstRate(data.gstRate ?? 18);
     setShowGstInTotals(Boolean(data.showGstInTotals));
@@ -514,7 +506,6 @@ export default function Quotation({ onClose }) {
     setPayments(data.payments ?? DEFAULTS.payments);
     setForTerms(data.forTerms ?? DEFAULTS.forTerms);
     setValidity(data.validity ?? DEFAULTS.validity);
-    setNotes(data.notes || "");
     setSaveMessage(
       shouldPrint
         ? `Ready to print ${q.quotation_number}.`
@@ -533,61 +524,6 @@ export default function Quotation({ onClose }) {
 
   function addItem() {
     setItems((current) => [...current, createItem()]);
-  }
-
-  // Accept rows copied directly from Excel. Supported columns:
-  // Description | Unit | Rate, or Description | Unit | Qty | Rate.
-  // Also recognises the sample quotation layout: Sl No | Description | Unit | Rate.
-  function importBulkItems() {
-    const rows = bulkItemsText
-      .split(/\r?\n/)
-      .map((line) => line.split("\t").map((cell) => cell.trim()))
-      .filter((cells) => cells.some(Boolean));
-
-    if (!rows.length) {
-      setBulkItemsMessage("Paste your item rows from Excel first.");
-      return;
-    }
-
-    const imported = rows.map((cells) => {
-      let description = "";
-      let unit = "nos";
-      let quantity = 1;
-      let rate = 0;
-
-      if (cells.length >= 4 && /^\d+$/.test(cells[0]) && cells[1]) {
-        // Sample workbook format: Sl No, Description, Unit, Rate.
-        [, description, unit, rate] = cells;
-      } else if (cells.length >= 4) {
-        [description, unit, quantity, rate] = cells;
-      } else if (cells.length === 3) {
-        [description, unit, rate] = cells;
-      } else if (cells.length === 2) {
-        [description, rate] = cells;
-      } else {
-        description = cells[0] || "";
-      }
-
-      return {
-        id: makeId(),
-        description,
-        unit: unit || "nos",
-        quantity: quantity || 1,
-        rate: String(rate || "0").replace(/[,₹ ]/g, ""),
-      };
-    }).filter((item) => item.description);
-
-    if (!imported.length) {
-      setBulkItemsMessage("No item descriptions found. Check the pasted columns.");
-      return;
-    }
-
-    setItems((current) => [
-      ...current.filter((item) => item.description.trim()),
-      ...imported,
-    ]);
-    setBulkItemsText("");
-    setBulkItemsMessage(`${imported.length} item${imported.length === 1 ? "" : "s"} added to the quotation.`);
   }
 
   function removeItem(id) {
@@ -615,8 +551,8 @@ export default function Quotation({ onClose }) {
   /* ---------------- Open PDF print preview without saving ---------------- */
 
   async function previewQuotation() {
-    if (!customer.company.trim() && !customer.attention.trim()) {
-      setSaveMessage("Please enter the customer's company or contact person.");
+    if (!customer.company.trim()) {
+      setSaveMessage("Please enter the customer company name.");
       return;
     }
     if (!items.some((item) => item.description.trim())) {
@@ -659,7 +595,7 @@ export default function Quotation({ onClose }) {
             backgroundColor: "#ffffff",
           },
           jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-          pagebreak: { mode: ["css", "legacy"], before: ".ql-products-page", avoid: ["tr"] },
+          pagebreak: { mode: ["avoid-all", "css", "legacy"], avoid: [".ql-footer-signoff", ".ql-footer", ".ql-signoff", "tr"] },
         })
         .from(sheet)
         .outputPdf("blob");
@@ -679,8 +615,8 @@ export default function Quotation({ onClose }) {
   /* ---------------- Create immutable PDF quotation ---------------- */
 
   async function saveQuotation() {
-    if (!customer.company.trim() && !customer.attention.trim()) {
-      setSaveMessage("Please enter the customer's company or contact person.");
+    if (!customer.company.trim()) {
+      setSaveMessage("Please enter the customer company name.");
       return;
     }
     if (!items.some((item) => item.description.trim())) {
@@ -723,9 +659,8 @@ export default function Quotation({ onClose }) {
           },
           jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
           pagebreak: {
-            mode: ["css", "legacy"],
-            before: ".ql-products-page",
-            avoid: ["tr"],
+            mode: ["avoid-all", "css", "legacy"],
+            avoid: [".ql-footer-signoff", ".ql-footer", ".ql-signoff", "tr"],
           }
         })
         .from(sheet)
@@ -748,7 +683,7 @@ export default function Quotation({ onClose }) {
         isBulk: mode === "bulk-create",
         fy, sequence, quotationDate, customer, selectedVisitorId,
         salutation, subject, intro, closing, items, discount, gstRate,
-        showGstInTotals, showSpecialDiscountInTable, prices, delivery, payments, forTerms, validity, notes,
+        showGstInTotals, showSpecialDiscountInTable, prices, delivery, payments, forTerms, validity,
       };
       const record = {
         quotation_number: reference,
@@ -1009,7 +944,131 @@ export default function Quotation({ onClose }) {
   /* ================================================================ */
 
   return (
-    <div className={`quotation-page ql-page ${mode === "bulk-create" ? "bulk-quotation-page" : ""}`}>
+    <div className={`quotation-page ql-page quotation-create-page ${mode === "bulk-create" ? "bulk-quotation-page" : ""}`}>
+      <style>{`
+        .quotation-create-page { background:#e8f3e8; min-height:100vh; }
+        /* Make the two quotation workflows unmistakably separate pages. */
+        .quotation-create-page.bulk-quotation-page { background:#eaf2fb; }
+        .quotation-mode-indicator {
+          max-width:1180px; margin:14px auto 0; padding:10px 14px;
+          display:flex; align-items:center; gap:12px; border-radius:8px;
+          border-left:5px solid #28734a; background:#f5fbf6;
+          color:#24543a; box-sizing:border-box;
+        }
+        .quotation-mode-indicator .mode-tag {
+          flex:0 0 auto; padding:5px 9px; border-radius:5px;
+          background:#28734a; color:#fff; font-size:10px;
+          font-weight:800; letter-spacing:.09em; text-transform:uppercase;
+        }
+        .quotation-mode-indicator strong { display:block; font-size:13px; }
+        .quotation-mode-indicator small { display:block; margin-top:2px; font-size:11px; color:#54715e; }
+        .bulk-quotation-page .quotation-mode-indicator {
+          border-left-color:#245b91; background:#f3f8ff; color:#173e68;
+        }
+        .bulk-quotation-page .quotation-mode-indicator .mode-tag { background:#245b91; }
+        .bulk-quotation-page .quotation-mode-indicator small { color:#58718d; }
+        @media(max-width:850px) {
+          .quotation-mode-indicator { margin:10px 10px 0; align-items:flex-start; }
+        }
+        .quotation-create-page .quotation-toolbar { position:sticky; top:0; z-index:20; background:#fff; border-bottom:1px solid #dce5f0; box-shadow:0 3px 14px rgba(15,35,65,.06); }
+        .quotation-create-page .quotation-toolbar > div:first-child { display:flex; flex-direction:column; gap:3px; }
+        .quotation-create-page .quotation-toolbar > div:first-child strong { letter-spacing:.08em; color:#15365b; }
+        .quotation-create-page .quotation-toolbar > div:first-child span { color:#64748b; font-size:12px; }
+        .quotation-create-page .quotation-toolbar-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:9px; }
+        .quotation-create-overview { max-width:1180px; margin:24px auto 16px; padding:22px 26px; border:1px solid #dce6f2; border-radius:14px; background:linear-gradient(115deg,#fff 0%,#f5f9ff 100%); box-shadow:0 8px 24px rgba(25,55,90,.05); display:flex; justify-content:space-between; align-items:center; gap:24px; }
+        .quotation-create-eyebrow { color:#3972ae; font-size:10px; font-weight:800; letter-spacing:.14em; }
+        .quotation-create-overview h1 { margin:5px 0 4px; color:#173a61; font-size:25px; }
+        .quotation-create-overview p { margin:0; color:#64748b; font-size:13px; }
+        .quotation-create-steps { display:flex; align-items:center; gap:9px; color:#94a3b8; white-space:nowrap; font-size:12px; }
+        .quotation-create-steps span { display:flex; align-items:center; gap:6px; }
+        .quotation-create-steps b { color:#64748b; font-weight:600; }
+        .quotation-create-steps .quotation-step-active { color:#fff; background:#245b91; border-radius:20px; padding:7px 11px; }
+        .quotation-create-steps .quotation-step-active b { color:#fff; }
+        .quotation-create-workspace { padding:0 18px 36px; }
+        .quotation-create-page .quotation-customer-panel { max-width:1180px; margin:0 auto 18px; padding:20px 22px; border:1px solid #dce5f0; border-radius:12px; background:#fff; box-shadow:0 5px 18px rgba(15,35,65,.04); }
+        .quotation-create-page .ql-panel-label { color:#183d64; font-size:12px; font-weight:800; letter-spacing:.06em; }
+        .quotation-panel-hint { margin:7px 0 12px; color:#64748b; font-size:12px; line-height:1.5; }
+        .quotation-create-page .ql-select { border:1px solid #d4deea; border-radius:8px; min-height:40px; background:#fbfdff; }
+        .quotation-create-page .ql-panel-grid { margin-top:12px; }
+        .quotation-required-label { display:block; margin:0 0 6px; color:#64748b; font-size:10px; font-weight:800; letter-spacing:.1em; }
+        .quotation-required-label span { margin-left:7px; color:#b45309; font-size:9px; }
+        .quotation-create-page .ql-sheet { margin:20px auto 0; box-shadow:0 10px 35px rgba(15,35,65,.12); }
+        /* Keep the registered-office footer in normal document flow so it can
+           never sit on top of the terms or authorised-signatory block. */
+        /* Keep the sign-off above the registered-office footer. The footer
+           sits at the bottom of the A4 letter when there is spare space, but
+           remains in normal flow if the quotation content grows. */
+        .quotation-create-page .ql-sheet {
+          display: flex !important;
+          flex-direction: column !important;
+          min-height: 297mm !important;
+          height: auto !important;
+          overflow: visible !important;
+        }
+        .quotation-create-page .ql-footer-signoff {
+          display: flex !important;
+          flex-direction: column !important;
+          position: static !important;
+          clear: both !important;
+          float: none !important;
+          width: 100% !important;
+          height: auto !important;
+          min-height: 0 !important;
+          box-sizing: border-box !important;
+          margin: auto 0 0 !important;
+          padding: 14px 0 0 !important;
+          overflow: visible !important;
+          page-break-inside: avoid !important;
+          break-inside: avoid-page !important;
+        }
+        .quotation-create-page .ql-signoff {
+          order: 1 !important;
+          position: static !important;
+          display: block !important;
+          clear: both !important;
+          float: none !important;
+          margin: 8px 0 0 !important;
+          page-break-inside: avoid !important;
+          break-inside: avoid !important;
+        }
+        .quotation-create-page .ql-footer {
+          order: 2 !important;
+          position: static !important;
+          display: block !important;
+          clear: both !important;
+          float: none !important;
+          width: 100% !important;
+          height: auto !important;
+          min-height: 0 !important;
+          box-sizing: border-box !important;
+          margin: 12px 0 0 !important;
+          padding: 8px 8px 0 !important;
+          line-height: 1.3 !important;
+          text-align: center !important;
+          overflow: visible !important;
+          z-index: auto !important;
+          page-break-inside: avoid !important;
+          break-inside: avoid !important;
+        }
+        @media print {
+          .quotation-create-page .ql-sheet { min-height: 297mm !important; }
+          .quotation-create-page .ql-footer-signoff { page-break-inside: avoid !important; break-inside: avoid-page !important; }
+        }
+        .quotation-create-page .quotation-save-message { max-width:1180px; margin:0 auto 14px; border-radius:9px; }
+        @media(max-width:850px) {
+          .quotation-create-overview { margin:14px 12px; padding:18px; flex-direction:column; align-items:flex-start; }
+          .quotation-create-steps { flex-wrap:wrap; white-space:normal; }
+          .quotation-create-workspace { padding:0 8px 24px; }
+          .quotation-create-page .quotation-toolbar { position:static; }
+          .quotation-create-page .quotation-toolbar-actions { justify-content:flex-start; }
+        }
+        @media print {
+          .quotation-create-overview, .quotation-customer-panel { display:none !important; }
+          .quotation-create-workspace { padding:0 !important; }
+          .quotation-create-page { background:#fff !important; }
+          .quotation-create-page .ql-sheet { box-shadow:none !important; margin:0 auto !important; }
+        }
+      `}</style>
       <div className="quotation-toolbar no-print">
         <div>
           <strong>H.S. MARTIN</strong>
@@ -1042,17 +1101,19 @@ export default function Quotation({ onClose }) {
         </div>
       </div>
 
+      <div className={`quotation-mode-indicator no-print ${mode === "bulk-create" ? "is-bulk" : "is-standard"}`}>
+        <span className="mode-tag">{mode === "bulk-create" ? "Bulk workflow" : "Standard workflow"}</span>
+        <div>
+          <strong>{mode === "bulk-create" ? "Bulk Quotation Page" : "Standard Quotation Page"}</strong>
+          <small>{mode === "bulk-create" ? "For quotations with multiple product line items or long product lists." : "For creating a regular customer quotation with a straightforward item list."}</small>
+        </div>
+      </div>
+
       {saveMessage && <div className="quotation-save-message no-print">{saveMessage}</div>}
 
-      <div>
-      {mode === "bulk-create" && (
-        <div className="bulk-live-preview-heading no-print">
-          
-        </div>
-      )}
+      <div className="quotation-create-workspace">
       {/* CUSTOMER PICKER (screen only) */}
       <div className="ql-panel no-print">
-        <label className="ql-panel-label">Choose a customer from the CRM (optional)</label>
         <select
           className="ql-select"
           value={selectedVisitorId}
@@ -1174,10 +1235,11 @@ export default function Quotation({ onClose }) {
 
         {/* ADDRESSEE */}
         <section className="ql-address">
+          <label className="quotation-required-label no-print">CUSTOMER COMPANY <span>* REQUIRED</span></label>
           <TextField
             value={customer.company}
             onChange={(value) => updateCustomer("company", value)}
-            placeholder="[Customer Company Name]"
+            placeholder="Customer company name (required)"
             className="ql-wide"
           />
           <AreaField
@@ -1224,31 +1286,6 @@ export default function Quotation({ onClose }) {
 
         <section className="ql-block">
           <AreaField value={closing} onChange={setClosing} rows={2} />
-        </section>
-
-        {/* BULK ITEM ENTRY */}
-        <section className="ql-panel no-print" style={{ marginTop: 18, marginBottom: 18 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <strong>Multiple Items / Bulk List</strong>
-            <span style={{ fontSize: 12, color: "#64748b" }}>For quotations with long product lists</span>
-          </div>
-          <p style={{ margin: "8px 0", fontSize: 13 }}>
-            Copy rows from Excel and paste below. Supported columns: Description, Unit, Rate — or Description, Unit, Qty, Rate. The sample H.S. Martin Excel format (Sl No, Description, Unit, Rate) is also supported.
-          </p>
-          <textarea
-            className="ql-select"
-            rows={5}
-            value={bulkItemsText}
-            onChange={(e) => setBulkItemsText(e.target.value)}
-            placeholder={"Paste Excel rows here...\nJacketed Reactor, 5000ml\tEach\t1\t320000\nLid with 5 neck\tEach\t1\t18500"}
-            style={{ width: "100%", resize: "vertical", fontFamily: "monospace" }}
-          />
-          <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 10, flexWrap: "wrap" }}>
-            <button type="button" className="quotation-secondary-button" onClick={importBulkItems}>
-              Add Pasted Items
-            </button>
-            {bulkItemsMessage && <span style={{ fontSize: 13 }}>{bulkItemsMessage}</span>}
-          </div>
         </section>
 
         {/* PRODUCTS TABLE — always starts at the top of PDF page 2 */}
@@ -1468,33 +1505,25 @@ export default function Quotation({ onClose }) {
             <TextField value={validity} onChange={setValidity} className="ql-wide" />
           </div>
 
-          <div className={notes ? "" : "no-print"}>
-            <p className="ql-notes-label">Notes</p>
-            <AreaField
-              value={notes}
-              onChange={setNotes}
-              placeholder="Optional extra notes (only printed if filled in)"
-              rows={2}
-            />
-          </div>
         </section>
 
-        {/* FOOTER */}
-        <footer className="ql-footer">
-          Registered Office: Unit 607 E Ecstasy Business Park, JSD Road, Mulund West,
-          Mumbai 400 080. CIN No: U29268MH2009PTC192974 | PAN : AANCS0966M |
-          www.hs-martin.in
-        </footer>
+        {/* SIGN-OFF FIRST, REGISTERED-OFFICE FOOTER AT THE BOTTOM */}
+        <div className="ql-footer-signoff">
+          <section className="ql-block ql-signoff">
+            <p>Thanking You</p>
+            <p className="ql-gap">Yours truly,</p>
+            <p>
+              <strong>For H.S Martin Process Systems (India) Private Limited</strong>
+            </p>
+            <p className="ql-signatory">Authorised Signatory</p>
+          </section>
 
-        {/* SIGN-OFF — kept at the very end, after products and terms */}
-        <section className="ql-block ql-signoff">
-          <p>Thanking You</p>
-          <p className="ql-gap">Yours truly,</p>
-          <p>
-            <strong>For H.S Martin Process Systems (India) Private Limited</strong>
-          </p>
-          <p className="ql-signatory">Authorised Signatory</p>
-        </section>
+          <footer className="ql-footer">
+            Registered Office: Unit 607 E Ecstasy Business Park, JSD Road, Mulund West,
+            Mumbai 400 080. CIN No: U29268MH2009PTC192974 | PAN : AANCS0966M |
+            www.hs-martin.in
+          </footer>
+        </div>
 
       </main>
       </div>
