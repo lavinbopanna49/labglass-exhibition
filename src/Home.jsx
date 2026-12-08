@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   FileText,
   Factory,
+  ShoppingCart,
   LogOut,
   ArrowUpRight,
   BriefcaseBusiness
@@ -14,6 +15,7 @@ function Home({
   onOpenDashboard,
   onOpenQuotations,
   onOpenProductionQueue,
+  onOpenTradingQueue,
   onLogout
 }) {
   const modules = [
@@ -46,6 +48,16 @@ function Home({
       label: "Open Production Queue",
       number: "03",
       color: "red"
+    },
+    {
+      title: "Trading Queue",
+      description:
+        "View quotation items allocated to Trading and track the trading workload.",
+      icon: ShoppingCart,
+      action: onOpenTradingQueue,
+      label: "Open Trading Queue",
+      number: "04",
+      color: "yellow"
     }
   ];
 
@@ -70,6 +82,25 @@ function Home({
         .portal-module-card.red:hover .module-arrow {
           color: #fff !important;
           background: #b91c1c !important;
+        }
+        .portal-module-card.yellow { border-color: #fde68a !important; }
+        .portal-module-card.yellow .module-icon {
+          color: #a16207 !important;
+          background: #fef3c7 !important;
+          border-color: #fde68a !important;
+        }
+        .portal-module-card.yellow .module-arrow {
+          color: #a16207 !important;
+          background: #fef3c7 !important;
+        }
+        .portal-module-card.yellow:hover {
+          border-color: #eab308 !important;
+          box-shadow: 0 12px 30px rgba(161, 98, 7, 0.12) !important;
+        }
+        .portal-module-card.yellow:hover .module-icon,
+        .portal-module-card.yellow:hover .module-arrow {
+          color: #fff !important;
+          background: #ca8a04 !important;
         }
       `}</style>
       {/* HEADER */}
@@ -119,7 +150,7 @@ function Home({
               <p>Select a workspace to get started</p>
             </div>
 
-            <span className="module-count">03 APPLICATIONS</span>
+            <span className="module-count">04 APPLICATIONS</span>
           </div>
 
           <div className="portal-module-grid">

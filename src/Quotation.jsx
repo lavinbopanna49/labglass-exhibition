@@ -256,6 +256,7 @@ export default function Quotation({ onClose, initialMode = "home" }) {
   const [quotations, setQuotations] = useState([]);
   const [loadingQuotations, setLoadingQuotations] = useState(false);
   const [quotationError, setQuotationError] = useState("");
+  const [quotationSort, setQuotationSort] = useState("date-desc");
   const [editingQuotationId, setEditingQuotationId] = useState(null);
 
   // Unit allocation is managed inside the quotation module and stored with each
@@ -545,7 +546,7 @@ export default function Quotation({ onClose, initialMode = "home" }) {
   // It loads on entry, listens for Supabase quotation changes, and refreshes
   // when the browser tab becomes active again.
   useEffect(() => {
-    if (mode !== "production") return undefined;
+    if (mode !== "production" && mode !== "trading") return undefined;
 
     let active = true;
 
@@ -572,7 +573,7 @@ export default function Quotation({ onClose, initialMode = "home" }) {
     refreshProductionData(true);
 
     const channel = supabase
-      .channel("production-queue-quotation-updates")
+      .channel(`${mode}-queue-quotation-updates`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "quotations" },
@@ -916,6 +917,23 @@ export default function Quotation({ onClose, initialMode = "home" }) {
     : mode === "bulk" ? quotations.filter(isBulkQuotation)
     : quotations;
 
+  const sortedVisibleQuotations = [...visibleQuotations].sort((a, b) => {
+    if (quotationSort === "date-asc" || quotationSort === "date-desc") {
+      const aDate = a.quotation_date || a.created_at || "";
+      const bDate = b.quotation_date || b.created_at || "";
+      return quotationSort === "date-asc"
+        ? aDate.localeCompare(bDate)
+        : bDate.localeCompare(aDate);
+    }
+    if (quotationSort === "company") {
+      return (a.company || "").localeCompare(b.company || "");
+    }
+    if (quotationSort === "number") {
+      return (a.quotation_number || "").localeCompare(b.quotation_number || "", undefined, { numeric: true });
+    }
+    return 0;
+  });
+
   /* ================================================================ */
   /* QUOTATION MANAGEMENT HOME                                        */
   /* ================================================================ */
@@ -946,12 +964,6 @@ export default function Quotation({ onClose, initialMode = "home" }) {
               <span className="quotation-management-icon">▤</span>
               <strong>All Quotations</strong>
               <span>View quotations that have already been saved.</span>
-            </button>
-
-            <button type="button" className="quotation-management-card" onClick={openCreateQuotation}>
-              <span className="quotation-management-icon">＋</span>
-              <strong>Create Quotation</strong>
-              <span>Prepare a new quotation for a customer.</span>
             </button>
 
             <button type="button" className="quotation-management-card" onClick={openBulkQuotations}>
@@ -990,7 +1002,7 @@ export default function Quotation({ onClose, initialMode = "home" }) {
         : [];
 
       return items
-        .filter((item) => item.unitAllocation === "Manufacturing")
+        .filter((item) => String(item.unitAllocation || "").trim().toLowerCase() === "manufacturing")
         .map((item, index) => ({
           ...item,
           productionKey: `${quotation.id}:${item.id || index}`,
@@ -1030,9 +1042,7 @@ export default function Quotation({ onClose, initialMode = "home" }) {
           <div className="production-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "end", gap: 16, flexWrap: "wrap" }}>
             <div>
               <h1 style={{ marginBottom: 6 }}>Production Queue</h1>
-              <p className="quotation-list-subtitle">
-                Items assigned to Manufacturing in Unit Allocation appear here automatically.
-              </p>
+              
             </div>
             <div style={{ background: "#eaf3f9", border: "1px solid #c8deed", borderRadius: 10, padding: "12px 18px", minWidth: 130 }}>
               <div style={{ fontSize: 12, color: "#52687d" }}>Items in production</div>
@@ -1072,6 +1082,115 @@ export default function Quotation({ onClose, initialMode = "home" }) {
                 <tbody>
                   {filteredProductionRows.map((item) => (
                     <tr key={item.productionKey}>
+                      <td>{item.quotationNumber}</td>
+                      <td>{item.company}</td>
+                      <td>{item.description || "—"}</td>
+                      <td>{item.quantity ?? "—"}</td>
+                      <td>{item.unit || "—"}</td>
+                      <td>{item.dueDate || "—"}</td>
+                      <td>{item.extraSpecifications || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </main>
+      </div>
+    );
+  }
+
+  /* ================================================================ */
+  /* TRADING QUEUE                                                     */
+  /* ================================================================ */
+
+  if (mode === "trading") {
+    const tradingRows = allocationQuotations.flatMap((quotation) => {
+      const items = Array.isArray(quotation.quotation_data?.items)
+        ? quotation.quotation_data.items
+        : [];
+
+      return items
+        .filter((item) => String(item.unitAllocation || "").trim().toLowerCase() === "trading")
+        .map((item, index) => ({
+          ...item,
+          tradingKey: `${quotation.id}:${item.id || index}`,
+          quotationId: quotation.id,
+          quotationNumber: quotation.quotation_number || "—",
+          company: quotation.company || quotation.customer_name || "—",
+          quotationDate: quotation.quotation_date || quotation.created_at,
+        }));
+    });
+
+    const filteredTradingRows = tradingRows.filter((item) => {
+      const term = allocationSearch.trim().toLowerCase();
+      return !term ||
+        String(item.description || "").toLowerCase().includes(term) ||
+        String(item.quotationNumber || "").toLowerCase().includes(term) ||
+        String(item.company || "").toLowerCase().includes(term);
+    });
+
+    return (
+      <div className="quotation-page production-queue-page trading-queue-page">
+        <div className="quotation-toolbar no-print production-toolbar">
+          <div>
+            <strong>H.S. MARTIN</strong>
+            <span>Trading Queue</span>
+          </div>
+          <div className="quotation-toolbar-actions">
+            <button type="button" className="quotation-secondary-button" onClick={() => window.history.back()}>
+              Back
+            </button>
+            <button type="button" className="quotation-secondary-button" onClick={onClose}>
+              Main Home
+            </button>
+          </div>
+        </div>
+
+        <main className="quotation-list-content production-content">
+          <div className="production-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "end", gap: 16, flexWrap: "wrap" }}>
+            <div>
+              <h1 style={{ marginBottom: 6 }}>Trading Queue</h1>
+              
+            </div>
+            <div style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 10, padding: "12px 18px", minWidth: 130 }}>
+              <div style={{ fontSize: 12, color: "#854d0e" }}>Items in trading</div>
+              <strong style={{ fontSize: 25, color: "#a16207" }}>   {filteredTradingRows.length}  </strong>
+            </div>
+          </div>
+
+          <input
+            type="search"
+            value={allocationSearch}
+            onChange={(event) => setAllocationSearch(event.target.value)}
+            placeholder="Search item, quotation number or company..."
+            style={{ width: "100%", maxWidth: 480, boxSizing: "border-box", margin: "18px 0", padding: "11px 13px", border: "1px solid #cbd5e1", borderRadius: 8 }}
+          />
+
+          {allocationLoading ? (
+            <div className="quotation-message">Loading trading items...</div>
+          ) : filteredTradingRows.length === 0 ? (
+            <div className="quotation-empty-state">
+              <h3>No trading items yet</h3>
+              <p>When you assign a quotation item to Trading, it will appear here.</p>
+            </div>
+          ) : (
+            <div className="quotation-list-table-wrap">
+              <table className="quotation-list-table">
+                <thead>
+                  <tr>
+                    <th>Quotation No.</th>
+                    <th>Company</th>
+                    <th>Product / Item</th>
+                    <th>Quantity</th>
+                    <th>Unit</th>
+                    <th>Due Date</th>
+                    <th>Extra Specifications</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredTradingRows.map((item) => (
+                    <tr key={item.tradingKey}>
                       <td>{item.quotationNumber}</td>
                       <td>{item.company}</td>
                       <td>{item.description || "—"}</td>
@@ -1327,6 +1446,16 @@ export default function Quotation({ onClose, initialMode = "home" }) {
           <h1>{mode === "orders" ? "Orders Placed" : mode === "bulk" ? "Bulk Quotations" : "All Quotations"}</h1>
           <p className="quotation-list-subtitle">{mode === "orders" ? "Quotations marked as ordered by the customer." : mode === "bulk" ? "Quotations containing multiple items or long product lists." : "Quotations saved in the CRM."}</p>
 
+          <div className="quotation-list-controls no-print">
+            <label htmlFor="quotation-sort">Sort quotations</label>
+            <select id="quotation-sort" value={quotationSort} onChange={(e) => setQuotationSort(e.target.value)}>
+              <option value="date-desc">Newest first</option>
+              <option value="date-asc">Oldest first</option>
+              <option value="company">Company name (A–Z)</option>
+              <option value="number">Quotation number</option>
+            </select>
+          </div>
+
           {loadingQuotations ? (
             <div className="quotation-message">Loading quotations...</div>
           ) : quotationError ? (
@@ -1360,7 +1489,7 @@ export default function Quotation({ onClose, initialMode = "home" }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleQuotations.map((q) => (
+                  {sortedVisibleQuotations.map((q) => (
                     <tr key={q.id}>
                       <td>{q.quotation_number}</td>
                       <td>{q.company || "—"}</td>
@@ -1533,8 +1662,8 @@ export default function Quotation({ onClose, initialMode = "home" }) {
           height: auto !important;
           min-height: 0 !important;
           box-sizing: border-box !important;
-          margin: auto 0 0 !important;
-          padding: 14px 0 0 !important;
+          margin: 12px 0 0 !important;
+          padding: 8px 0 0 !important;
           overflow: visible !important;
           page-break-inside: avoid !important;
           break-inside: avoid-page !important;
@@ -1806,6 +1935,24 @@ export default function Quotation({ onClose, initialMode = "home" }) {
         <section className="ql-block quotation-letter-closing">
           <AreaField value={closing} onChange={setClosing} rows={2} />
         </section>
+
+        {/* SIGN-OFF ON THE FIRST LETTERHEAD PAGE */}
+        <div className="ql-footer-signoff">
+          <section className="ql-block ql-signoff">
+            <p>Thanking You</p>
+            <p className="ql-gap">Yours truly,</p>
+            <p>
+              <strong>For H.S Martin Process Systems (India) Private Limited</strong>
+            </p>
+            <p className="ql-signatory">Authorised Signatory</p>
+          </section>
+
+          <footer className="ql-footer">
+            Registered Office: Unit 607 E Ecstasy Business Park, JSD Road, Mulund West,
+            Mumbai 400 080. CIN No: U29268MH2009PTC192974 | PAN : AANCS0966M |
+            www.hs-martin.in
+          </footer>
+        </div>
         </div>
 
         <div className="quotation-details-content">
@@ -2030,23 +2177,6 @@ export default function Quotation({ onClose, initialMode = "home" }) {
 
         </section>
 
-        {/* SIGN-OFF FIRST, REGISTERED-OFFICE FOOTER AT THE BOTTOM */}
-        <div className="ql-footer-signoff">
-          <section className="ql-block ql-signoff">
-            <p>Thanking You</p>
-            <p className="ql-gap">Yours truly,</p>
-            <p>
-              <strong>For H.S Martin Process Systems (India) Private Limited</strong>
-            </p>
-            <p className="ql-signatory">Authorised Signatory</p>
-          </section>
-
-          <footer className="ql-footer">
-            Registered Office: Unit 607 E Ecstasy Business Park, JSD Road, Mulund West,
-            Mumbai 400 080. CIN No: U29268MH2009PTC192974 | PAN : AANCS0966M |
-            www.hs-martin.in
-          </footer>
-        </div>
         </div>
 
       </main>

@@ -248,6 +248,13 @@
   border-color: #f0dada;
 }
 
+.portal-module-card.yellow {
+  --accent: #ca8a04;
+  --accent-light: #fffbeb;
+  --circle-color: #fef3c7;
+  border-color: #fde68a;
+}
+
 .portal-module-card::before {
   content: "";
   position: absolute;
