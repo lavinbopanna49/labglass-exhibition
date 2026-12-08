@@ -155,27 +155,23 @@ const [exhibitionFilterText, setExhibitionFilterText] = useState("");
 
   useEffect(() => {
     let active = true;
+    let roleForChannel = "employee";
 
     async function loadData() {
       setLoading(true);
 
-      const [
-        userResult,
-        roleResult,
-        exhibitionResult,
-        visitorResult,
-      ] = await Promise.all([
+      const [userResult, roleResult, exhibitionResult] = await Promise.all([
         supabase.auth.getUser(),
         supabase.rpc("get_user_role"),
-        supabase
-          .from("exhibitions")
-          .select("*")
-          .order("year", { ascending: false }),
-        supabase
-          .from("visitors")
-          .select("*")
-          .order("created_at", { ascending: false }),
+        supabase.from("exhibitions").select("*").order("year", { ascending: false }),
       ]);
+      const loadedRole = roleResult.data === "admin" ? "admin" : "employee";
+      roleForChannel = loadedRole;
+      const employeeVisitorColumns = "id,employee_id,exhibition_id,country,state,union_territory,interests,requirements,visit_required,send_brochures,follow_up_required,follow_up_date,follow_up_notes,created_at";
+      const visitorQuery = supabase.from("visitors")
+        .select(loadedRole === "admin" ? "*" : employeeVisitorColumns)
+        .order("created_at", { ascending: false });
+      const visitorResult = await visitorQuery;
 
       if (!active) return;
 
@@ -188,7 +184,7 @@ const [exhibitionFilterText, setExhibitionFilterText] = useState("");
       if (roleResult.error) {
         setError(roleResult.error.message);
       } else {
-        setUserRole(roleResult.data || "employee");
+        setUserRole(loadedRole);
       }
 
       if (exhibitionResult.error) {
@@ -224,7 +220,7 @@ const [exhibitionFilterText, setExhibitionFilterText] = useState("");
         async () => {
           const { data, error: fetchError } = await supabase
             .from("visitors")
-            .select("*")
+            .select(roleForChannel === "admin" ? "*" : "id,employee_id,exhibition_id,country,state,union_territory,interests,requirements,visit_required,send_brochures,follow_up_required,follow_up_date,follow_up_notes,created_at")
             .order("created_at", { ascending: false });
 
           if (!active) return;
@@ -439,9 +435,18 @@ const [exhibitionFilterText, setExhibitionFilterText] = useState("");
     let result;
 
     if (editingVisitor) {
+      const updateData = userRole === "admin" ? visitorData : {
+        country: visitorData.country,
+        state: visitorData.state,
+        union_territory: visitorData.union_territory,
+        interests: visitorData.interests,
+        requirements: visitorData.requirements,
+        visit_required: visitorData.visit_required,
+        send_brochures: visitorData.send_brochures,
+      };
       result = await supabase
         .from("visitors")
-        .update(visitorData)
+        .update(updateData)
         .eq("id", editingVisitor.id);
     } else {
       result = await supabase
@@ -620,6 +625,7 @@ function startNewVisitor() {
 
   // EXPORT EXCEL
   async function exportExcel() {
+    if (userRole !== "admin") return;
     if (!visitors.length) {
       alert("There are no visitor records to export.");
       return;
@@ -702,11 +708,12 @@ function startNewVisitor() {
     .filter((visitor) => {
       const term = search.toLowerCase();
 
-      const matchesSearch =
-        (visitor.name || "").toLowerCase().includes(term) ||
-        (visitor.company || "").toLowerCase().includes(term) ||
-        (visitor.email || "").toLowerCase().includes(term) ||
-        (visitor.phone || "").toLowerCase().includes(term);
+      const searchableFields = userRole === "admin"
+        ? [visitor.name, visitor.company, visitor.email, visitor.phone, visitor.country, visitor.state, visitor.requirements, ...(visitor.interests || [])]
+        : [visitor.country, visitor.state, visitor.union_territory, visitor.requirements, ...(visitor.interests || [])];
+      const matchesSearch = searchableFields.some((value) =>
+        String(value || "").toLowerCase().includes(term)
+      );
 
       const matchesExhibition =
         !filterExhibition || visitor.exhibition_id === filterExhibition;
@@ -843,11 +850,9 @@ const exhibitionName = (id) =>
         <table className="crm-table">
           <thead>
             <tr>
-              <th>Visitor Name</th>
-              <th>Company</th>
-              <th>Designation</th>
-              <th>Phone</th>
-              <th>Email</th>
+              {userRole === "admin" && <>
+                <th>Visitor Name</th><th>Company</th><th>Designation</th><th>Phone</th><th>Email</th>
+              </>}
               <th>Country</th>
               <th>State / UT</th>
               <th>Exhibition</th>
@@ -862,14 +867,11 @@ const exhibitionName = (id) =>
           <tbody>
             {list.map((visitor) => (
               <tr key={visitor.id}>
-                <td className="crm-name-cell">
-                  {visitor.name || "—"}
-                </td>
-
-                <td>{visitor.company || "—"}</td>
-                <td>{visitor.designation || "—"}</td>
-                <td>{visitor.phone || "—"}</td>
-                <td>{visitor.email || "—"}</td>
+                {userRole === "admin" && <>
+                  <td className="crm-name-cell">{visitor.name || "—"}</td>
+                  <td>{visitor.company || "—"}</td><td>{visitor.designation || "—"}</td>
+                  <td>{visitor.phone || "—"}</td><td>{visitor.email || "—"}</td>
+                </>}
                 <td>{visitor.country || "—"}</td>
 
                 <td>
@@ -920,7 +922,7 @@ const exhibitionName = (id) =>
                       type="button"
                       className="icon-delete-button"
                       title="Delete visitor"
-                      aria-label={`Delete ${visitor.name}`}
+                      aria-label="Delete visitor record"
                       onClick={() => deleteVisitor(visitor.id)}
                     >
                       <Trash2 size={17} />
@@ -970,7 +972,7 @@ const exhibitionName = (id) =>
             { name: "All Visitors", icon: Users },
             { name: "Enquiries", icon: MessageSquare },
             { name: "Follow-ups", icon: ClipboardList },
-            { name: "Orders & Feedback", icon: ClipboardCheck },
+            ...(userRole === "admin" ? [{ name: "Orders & Feedback", icon: ClipboardCheck }] : []),
           ].map((item) => {
             const Icon = item.icon;
 
@@ -1065,65 +1067,34 @@ onClick={() => {
         {activeTab === "Overview" && (
           <>
             <section className="stats">
-              <button
-  type="button"
-  className="stat-card analytics-link-card"
-  onClick={() => setActiveTab("Visitor Analytics")}
->
-  <p>Total Visitors</p>
-  <h2>{visitors.length}</h2>
-  <span>View visitor analytics →</span>
-</button>
-
-              <button
-                type="button"
-                className="stat-card analytics-link-card"
-                onClick={() => setActiveTab("All Companies")}
-              >
+              <button type="button" className="stat-card analytics-link-card" onClick={() => setActiveTab(userRole === "admin" ? "Visitor Analytics" : "All Visitors")}>
+                <p>Total Visitors</p><h2>{visitors.length}</h2>
+                <span>{userRole === "admin" ? "View visitor analytics →" : "View your visitor records →"}</span>
+              </button>
+              {userRole === "admin" && <button type="button" className="stat-card analytics-link-card" onClick={() => setActiveTab("All Companies")}>
                 <p>Companies</p>
-                <h2>
-                  {new Set(visitors.map((v) => (v.company || "").trim().toLowerCase()).filter(Boolean)).size}
-                </h2>
+                <h2>{new Set(visitors.map((v) => (v.company || "").trim().toLowerCase()).filter(Boolean)).size}</h2>
                 <span>View all companies →</span>
+              </button>}
+              <button type="button" className="stat-card analytics-link-card" onClick={() => setActiveTab("Exhibitions")}>
+                <p>Exhibitions</p><h2>{exhibitions.length}</h2><span>View exhibitions →</span>
               </button>
-
-              <button
-                type="button"
-                className="stat-card analytics-link-card"
-                onClick={() => setActiveTab("Exhibitions")}
-              >
-                <p>Exhibitions</p>
-                <h2>{exhibitions.length}</h2>
-                <span>View exhibitions →</span>
-              </button>
-
-              <button
-                type="button"
-                className="stat-card analytics-link-card"
-                onClick={() => setActiveTab("Product Interests")}
-              >
-                <p>Product Interests</p>
-                <h2>
-                  {visitors.reduce(
-                    (total, v) => total + (v.interests || []).length,
-                    0
-                  )}
-                </h2>
-                <span>View product interests →</span>
-              </button>
+              {userRole === "admin" ? <button type="button" className="stat-card analytics-link-card" onClick={() => setActiveTab("Product Interests")}>
+                <p>Product Interests</p><h2>{visitors.reduce((total, v) => total + (v.interests || []).length, 0)}</h2><span>View product interests →</span>
+              </button> : <div className="stat-card"><p>Product Interests</p><h2>{visitors.reduce((total, v) => total + (v.interests || []).length, 0)}</h2><span>Across your records</span></div>}
             </section>
 
             <section className="visitor-section overview-visitors">
               <div className="visitor-heading">
                 <h2>Recent Visitors</h2>
 
-                <button
+                {userRole === "admin" && <button
                   type="button"
                   onClick={exportExcel}
                   disabled={exporting}
                 >
                   {exporting ? "Preparing..." : "Export Excel"}
-                </button>
+                </button>}
               </div>
 
               {visitorList(visitors.slice(0, 5))}
@@ -1131,7 +1102,7 @@ onClick={() => {
           </>
         )}
         {/* ALL COMPANIES */}
-{activeTab === "All Companies" && (() => {
+{userRole === "admin" && activeTab === "All Companies" && (() => {
   const companyMap = new Map();
 
   visitors.forEach((visitor) => {
@@ -1288,7 +1259,7 @@ onClick={() => {
 })()}
 
         {/* VISITOR ANALYTICS */}
-{activeTab === "Visitor Analytics" && (() => {
+{userRole === "admin" && activeTab === "Visitor Analytics" && (() => {
   const totalVisitors = visitors.length;
 
   const uniqueCompanies = new Set(
@@ -1563,7 +1534,7 @@ onClick={() => {
                         </div>
                       </button>
 
-                      <button
+                      {userRole === "admin" && <button
                         type="button"
                         className="exhibition-delete-button"
                         title="Delete exhibition"
@@ -1571,7 +1542,7 @@ onClick={() => {
                         onClick={() => deleteExhibition(exhibition)}
                       >
                         <Trash2 size={17} />
-                      </button>
+                      </button>}
 
                     </div>
                   );
@@ -1580,7 +1551,7 @@ onClick={() => {
             )}
 
             {/* CREATE EXHIBITION BELOW */}
-            <div className="create-exhibition-section">
+            {userRole === "admin" && <div className="create-exhibition-section">
               <div>
                 <h2>Create New Exhibition</h2>
                 <p>Add a new exhibition to your records.</p>
@@ -1636,7 +1607,7 @@ onClick={() => {
                   {saving ? "Creating..." : "Create Exhibition"}
                 </button>
               </form>
-            </div>
+            </div>}
 
           </section>
         )}
@@ -1698,6 +1669,7 @@ onClick={() => {
                 ))}
               </select>
 
+              {(!editingVisitor || userRole === "admin") && <>
               <label>Full Name *</label>
 
               <input
@@ -1742,6 +1714,7 @@ onClick={() => {
                 placeholder="Enter email address"
               />
 
+              </>}
               <label>Country</label>
 
               <input
@@ -1938,7 +1911,7 @@ onClick={() => {
 
 
         {/* PRODUCT INTERESTS PAGE */}
-        {activeTab === "Product Interests" && (
+        {userRole === "admin" && activeTab === "Product Interests" && (
           <section className="visitor-section">
             <div className="visitor-heading">
               <div>
@@ -2060,20 +2033,20 @@ onClick={() => {
             <div className="visitor-heading">
               <h2>All Visitors</h2>
 
-              <button
+              {userRole === "admin" && <button
                 type="button"
                 onClick={exportExcel}
                 disabled={exporting}
               >
                 {exporting ? "Preparing..." : "Export Excel"}
-              </button>
+              </button>}
             </div>
            
 <div className="visitor-toolbar">
   <div className="visitor-search toolbar-search">
     <Search size={19} />
     <input
-      placeholder="Search by name, company, email or phone..."
+      placeholder={userRole === "admin" ? "Search by name, company, email or phone..." : "Search your visitor records..."}
       value={search}
       onChange={(event) => setSearch(event.target.value)}
     />
@@ -2112,7 +2085,7 @@ onClick={() => {
   </label>
 
   {/* COMPANY SEARCH */}
-  <label className="visitor-filter-field">
+  {userRole === "admin" && <label className="visitor-filter-field">
     <span><Building2 size={15} /> Company</span>
     <input
       type="text"
@@ -2133,7 +2106,7 @@ onClick={() => {
           <option key={company} value={company} />
         ))}
     </datalist>
-  </label>
+  </label>}
 
   {/* STATE SEARCH */}
   <label className="visitor-filter-field">
@@ -2167,8 +2140,7 @@ onClick={() => {
       onChange={(event) => setSortBy(event.target.value)}
     >
       <option value="created_at">Date Added</option>
-      <option value="name">Visitor Name</option>
-      <option value="company">Company</option>
+      {userRole === "admin" && <><option value="name">Visitor Name</option><option value="company">Company</option></>}
       <option value="exhibition">Exhibition</option>
       <option value="product_interest">Product Interests (with interests first)</option>
       <option value="additional_requirement">Additional Requirements (with requirements first)</option>
@@ -2228,9 +2200,7 @@ onClick={() => {
                     <table className="crm-table">
                       <thead>
                         <tr>
-                            <th>Visitor Name</th>
-    <th>Company</th>
-    <th>Phone</th>
+                            {userRole === "admin" && <><th>Visitor Name</th><th>Company</th><th>Phone</th></>}
     <th>Exhibition</th>
     <th>Visit Required</th>
     <th>Brochure Sent</th>
@@ -2243,13 +2213,10 @@ onClick={() => {
                       <tbody>
                         {followUpVisitors.map((visitor) => (
                           <tr key={visitor.id}>
-                            <td className="crm-name-cell">
-                              {visitor.name || "—"}
-                            </td>
-
-                            <td>{visitor.company || "—"}</td>
-
-                            <td>{visitor.phone || "—"}</td>
+                            {userRole === "admin" && <>
+                              <td className="crm-name-cell">{visitor.name || "—"}</td>
+                              <td>{visitor.company || "—"}</td><td>{visitor.phone || "—"}</td>
+                            </>}
 
                             <td>
                               {exhibitionName(visitor.exhibition_id)}
@@ -2349,7 +2316,7 @@ onClick={() => {
 
 
         {/* ORDERS AND FEEDBACK */}
-        {activeTab === "Orders & Feedback" && (
+        {userRole === "admin" && activeTab === "Orders & Feedback" && (
           <section className="visitor-section orders-feedback">
             <h2>Orders & Customer Feedback</h2>
             <p>Track order status and record customer satisfaction.</p>

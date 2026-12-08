@@ -20,19 +20,21 @@ function Home({
   onOpenTradingQueue,
   onOpenDispatch,
   onOpenOrders,
-  onLogout
+  onLogout,
+  userRole = "employee"
 }) {
   const [ongoingOrders, setOngoingOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState("");
 
   useEffect(() => {
+    if (userRole !== "admin") { setOrdersLoading(false); return undefined; }
     let active = true;
     async function loadOngoingOrders() {
       setOrdersLoading(true);
       const { data, error } = await supabase
         .from("quotations")
-        .select("id, quotation_number, company, customer_name, quotation_date, created_at, quotation_data")
+        .select("id, iso_number, quotation_date, created_at, quotation_data")
         .eq("is_ordered", true)
         .order("created_at", { ascending: false })
         .limit(6);
@@ -48,7 +50,7 @@ function Home({
     }
     loadOngoingOrders();
     return () => { active = false; };
-  }, []);
+  }, [userRole]);
   const modules = [
     {
       title: "Exhibition Management",
@@ -100,6 +102,8 @@ function Home({
       color: "grey"
     }
   ];
+
+  const visibleModules = userRole === "admin" ? modules : modules.filter((module) => ["Exhibition Management", "Production Queue", "Dispatch"].includes(module.title));
 
   function getOrderStatuses(order) {
     let quotationData = order?.quotation_data;
@@ -210,7 +214,7 @@ function Home({
           </p>
         </section>
 
-        <section className="portal-ongoing-orders">
+        {userRole === "admin" && <section className="portal-ongoing-orders">
           <div className="portal-orders-heading">
             <div>
               <h3>Ongoing Orders</h3>
@@ -233,8 +237,8 @@ function Home({
                 <button key={order.id} type="button" className="portal-order-row" onClick={onOpenOrders}>
                   <span className="portal-order-icon"><FileText size={18} /></span>
                   <span className="portal-order-main">
-                    <strong>{order.company || "Unnamed company"}</strong>
-                    <small>{order.quotation_number || "Quotation"} {order.customer_name ? `· ${order.customer_name}` : ""}</small>
+                    <strong>{order.iso_number || "ISO number pending"}</strong>
+                    <small>Internal order reference</small>
                   </span>
                   <span className="portal-order-statuses">
                     {getOrderStatuses(order).map((status) => (
@@ -247,7 +251,7 @@ function Home({
               ))}
             </div>
           )}
-        </section>
+        </section>}
 
         {/* APPLICATIONS */}
         <section className="portal-modules">
@@ -257,11 +261,11 @@ function Home({
               <p>Select a workspace to get started</p>
             </div>
 
-            <span className="module-count">05 APPLICATIONS</span>
+            <span className="module-count">{visibleModules.length.toString().padStart(2, "0")} APPLICATIONS</span>
           </div>
 
           <div className="portal-module-grid">
-            {modules.map((module) => {
+            {visibleModules.map((module) => {
               const Icon = module.icon;
 
               return (

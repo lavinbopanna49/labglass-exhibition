@@ -51,6 +51,8 @@ function App() {
   const [session, setSession] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [currentPage, setCurrentPage] = useState("home");
+  const [userRole, setUserRole] = useState(null);
+  const [roleLoading, setRoleLoading] = useState(true);
 
   const currentPageRef = useRef("home");
   const historyReadyRef = useRef(false);
@@ -109,6 +111,40 @@ function App() {
 
   const isLoggedIn = Boolean(session);
 
+  // Resolve the authenticated user's role from Supabase before rendering
+  // protected workspaces. The database RLS policies remain the real security layer.
+  useEffect(() => {
+    let active = true;
+    async function loadRole() {
+      if (!session) {
+        setUserRole(null);
+        setRoleLoading(false);
+        return;
+      }
+      setRoleLoading(true);
+      const { data, error } = await supabase.rpc("get_user_role");
+      if (!active) return;
+      if (error) {
+        console.error("[APP] Could not load user role:", error.message);
+        setUserRole("employee");
+      } else {
+        setUserRole(data === "admin" ? "admin" : "employee");
+      }
+      setRoleLoading(false);
+    }
+    loadRole();
+    return () => { active = false; };
+  }, [session]);
+
+  const allowedForRole = (page) => userRole === "admin" ||
+    ["home", "dashboard", "production", "dispatch"].includes(page);
+
+  useEffect(() => {
+    if (!roleLoading && userRole === "employee" && !allowedForRole(currentPage)) {
+      changePage("home");
+    }
+  }, [roleLoading, userRole, currentPage]);
+
   // SET UP BROWSER HISTORY AFTER LOGIN
   useEffect(() => {
     if (!isLoggedIn) {
@@ -156,11 +192,13 @@ function App() {
       }
 
       if (screen === "quotation") {
+        if (!allowedForRole("quotation")) { changePage("home"); return; }
         changePage("quotation");
         return;
       }
 
       if (screen === "orders") {
+        if (!allowedForRole("orders")) { changePage("home"); return; }
         changePage("orders");
         return;
       }
@@ -171,6 +209,7 @@ function App() {
       }
 
       if (screen === "trading") {
+        if (!allowedForRole("trading")) { changePage("home"); return; }
         changePage("trading");
         return;
       }
@@ -211,6 +250,7 @@ function App() {
   // OPEN QUOTATIONS
   function openQuotations(event) {
     stopDefault(event);
+    if (userRole !== "admin") return;
     console.log("[APP] Quotations button clicked");
 
     if (currentPageRef.current === "quotation") return;
@@ -227,6 +267,7 @@ function App() {
   // OPEN ONGOING ORDERS FROM THE HOMEPAGE
   function openOrders(event) {
     stopDefault(event);
+    if (userRole !== "admin") return;
     if (currentPageRef.current === "orders") return;
     window.history.pushState({ appScreen: "orders" }, "", window.location.href);
     changePage("orders");
@@ -251,6 +292,7 @@ function App() {
   // OPEN TRADING QUEUE AS A MAIN-LEVEL APP PAGE
   function openTradingQueue(event) {
     stopDefault(event);
+    if (userRole !== "admin") return;
     console.log("[APP] Trading Queue button clicked");
 
     if (currentPageRef.current === "trading") return;
@@ -310,7 +352,7 @@ function App() {
     };
   }, []);
 
-  if (checkingSession) {
+  if (checkingSession || (session && roleLoading)) {
     return <p>Checking login...</p>;
   }
 
@@ -328,22 +370,23 @@ function App() {
         onOpenDispatch={openDispatch}
         onOpenOrders={openOrders}
         onLogout={logout}
+        userRole={userRole}
       />
     );
   }
 
-  if (currentPage === "quotation") {
+  if (currentPage === "quotation" && userRole === "admin") {
     return (
       <PageErrorBoundary onBack={() => changePage("home")}>
-        <Quotation onClose={returnHome} />
+        <Quotation onClose={returnHome} userRole={userRole} />
       </PageErrorBoundary>
     );
   }
 
-  if (currentPage === "orders") {
+  if (currentPage === "orders" && userRole === "admin") {
     return (
       <PageErrorBoundary onBack={() => changePage("home")}>
-        <Quotation initialMode="orders" onClose={returnHome} />
+        <Quotation initialMode="orders" onClose={returnHome} userRole={userRole} />
       </PageErrorBoundary>
     );
   }
@@ -351,15 +394,15 @@ function App() {
   if (currentPage === "production") {
     return (
       <PageErrorBoundary onBack={() => changePage("home")}>
-        <Quotation initialMode="production" onClose={returnHome} />
+        <Quotation initialMode="production" onClose={returnHome} userRole={userRole} />
       </PageErrorBoundary>
     );
   }
 
-  if (currentPage === "trading") {
+  if (currentPage === "trading" && userRole === "admin") {
     return (
       <PageErrorBoundary onBack={() => changePage("home")}>
-        <Quotation initialMode="trading" onClose={returnHome} />
+        <Quotation initialMode="trading" onClose={returnHome} userRole={userRole} />
       </PageErrorBoundary>
     );
   }
@@ -367,14 +410,14 @@ function App() {
   if (currentPage === "dispatch") {
     return (
       <PageErrorBoundary onBack={() => changePage("home")}>
-        <Quotation initialMode="dispatch" onClose={returnHome} />
+        <Quotation initialMode="dispatch" onClose={returnHome} userRole={userRole} />
       </PageErrorBoundary>
     );
   }
 
   return (
     <PageErrorBoundary onBack={() => changePage("home")}>
-      <Dashboard />
+      <Dashboard userRole={userRole} />
     </PageErrorBoundary>
   );
 }
