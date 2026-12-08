@@ -160,6 +160,11 @@ function App() {
         return;
       }
 
+      if (screen === "orders") {
+        changePage("orders");
+        return;
+      }
+
       if (screen === "production") {
         changePage("production");
         return;
@@ -167,6 +172,11 @@ function App() {
 
       if (screen === "trading") {
         changePage("trading");
+        return;
+      }
+
+      if (screen === "dispatch") {
+        changePage("dispatch");
         return;
       }
 
@@ -214,6 +224,14 @@ function App() {
     changePage("quotation");
   }
 
+  // OPEN ONGOING ORDERS FROM THE HOMEPAGE
+  function openOrders(event) {
+    stopDefault(event);
+    if (currentPageRef.current === "orders") return;
+    window.history.pushState({ appScreen: "orders" }, "", window.location.href);
+    changePage("orders");
+  }
+
   // OPEN PRODUCTION QUEUE AS A MAIN-LEVEL APP PAGE
   function openProductionQueue(event) {
     stopDefault(event);
@@ -246,12 +264,20 @@ function App() {
     changePage("trading");
   }
 
+  // OPEN DISPATCH AS A MAIN-LEVEL APP PAGE
+  function openDispatch(event) {
+    stopDefault(event);
+    if (currentPageRef.current === "dispatch") return;
+    window.history.pushState({ appScreen: "dispatch" }, "", window.location.href);
+    changePage("dispatch");
+  }
+
   // RETURN TO HOME FROM QUOTATIONS OR QUEUES
   function returnHome(event) {
     stopDefault(event);
 
     const currentScreen = window.history.state?.appScreen;
-    if (currentScreen === "quotation" || currentScreen === "production" || currentScreen === "trading") {
+    if (currentScreen === "quotation" || currentScreen === "orders" || currentScreen === "production" || currentScreen === "trading" || currentScreen === "dispatch") {
       window.history.back();
     } else {
       changePage("home");
@@ -299,6 +325,8 @@ function App() {
         onOpenQuotations={openQuotations}
         onOpenProductionQueue={openProductionQueue}
         onOpenTradingQueue={openTradingQueue}
+        onOpenDispatch={openDispatch}
+        onOpenOrders={openOrders}
         onLogout={logout}
       />
     );
@@ -308,6 +336,14 @@ function App() {
     return (
       <PageErrorBoundary onBack={() => changePage("home")}>
         <Quotation onClose={returnHome} />
+      </PageErrorBoundary>
+    );
+  }
+
+  if (currentPage === "orders") {
+    return (
+      <PageErrorBoundary onBack={() => changePage("home")}>
+        <Quotation initialMode="orders" onClose={returnHome} />
       </PageErrorBoundary>
     );
   }
@@ -324,6 +360,14 @@ function App() {
     return (
       <PageErrorBoundary onBack={() => changePage("home")}>
         <Quotation initialMode="trading" onClose={returnHome} />
+      </PageErrorBoundary>
+    );
+  }
+
+  if (currentPage === "dispatch") {
+    return (
+      <PageErrorBoundary onBack={() => changePage("home")}>
+        <Quotation initialMode="dispatch" onClose={returnHome} />
       </PageErrorBoundary>
     );
   }

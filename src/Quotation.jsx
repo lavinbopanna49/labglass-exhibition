@@ -258,6 +258,7 @@ export default function Quotation({ onClose, initialMode = "home" }) {
   const [quotationError, setQuotationError] = useState("");
   const [quotationSort, setQuotationSort] = useState("date-desc");
   const [editingQuotationId, setEditingQuotationId] = useState(null);
+  const [deletingQuotationId, setDeletingQuotationId] = useState(null);
 
   // Unit allocation is managed inside the quotation module and stored with each
   // quotation item's existing quotation_data JSON.
@@ -372,6 +373,12 @@ export default function Quotation({ onClose, initialMode = "home" }) {
   function updateCustomer(field, value) {
     setCustomer((current) => ({ ...current, [field]: value }));
   }
+
+  // Load the Orders Placed screen when opened directly from the homepage.
+  useEffect(() => {
+    if (initialMode === "orders") loadQuotations();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialMode]);
 
   // Opened from a visitor's Follow-ups entry (?visitor_id=...)
   useEffect(() => {
@@ -495,7 +502,7 @@ export default function Quotation({ onClose, initialMode = "home" }) {
   }
 
   async function saveAllocationItemField(quotation, itemId, itemIndex, field, value) {
-    const allowedFields = ["unitAllocation", "dueDate", "extraSpecifications"];
+    const allowedFields = ["unitAllocation", "dueDate", "extraSpecifications", "readyForDispatch", "productionStatus"];
     if (!allowedFields.includes(field)) return;
 
     // Read the latest in-memory quotation so edits to different fields do not
@@ -506,7 +513,7 @@ export default function Quotation({ onClose, initialMode = "home" }) {
     const currentItems = Array.isArray(currentData.items) ? currentData.items : [];
     const updatedItems = currentItems.map((item, index) =>
       (itemId ? item.id === itemId : index === itemIndex)
-        ? { ...item, [field]: value || null }
+        ? { ...item, [field]: value === undefined ? null : value }
         : item
     );
     const updatedQuotationData = { ...currentData, items: updatedItems };
@@ -546,7 +553,7 @@ export default function Quotation({ onClose, initialMode = "home" }) {
   // It loads on entry, listens for Supabase quotation changes, and refreshes
   // when the browser tab becomes active again.
   useEffect(() => {
-    if (mode !== "production" && mode !== "trading") return undefined;
+    if (mode !== "production" && mode !== "trading" && mode !== "dispatch") return undefined;
 
     let active = true;
 
@@ -907,6 +914,44 @@ export default function Quotation({ onClose, initialMode = "home" }) {
     await loadQuotations();
   }
 
+  async function deleteQuotation(quotation) {
+    const label = quotation.quotation_number || "this quotation";
+    const company = quotation.company ? ` for ${quotation.company}` : "";
+    const confirmed = window.confirm(
+      `Permanently delete ${label}${company}?\n\nThis will remove the quotation and its order/production tracking data. This action cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setDeletingQuotationId(quotation.id);
+    setQuotationError("");
+
+    const { error } = await supabase
+      .from("quotations")
+      .delete()
+      .eq("id", quotation.id);
+
+    if (error) {
+      setQuotationError(`Could not delete ${label}: ${error.message}`);
+      setDeletingQuotationId(null);
+      return;
+    }
+
+    // Remove the linked PDF from storage when one exists. The quotation row
+    // is already deleted, so a storage cleanup failure should not restore it.
+    if (quotation.pdf_path) {
+      const { error: storageError } = await supabase
+        .storage
+        .from("quotation-pdfs")
+        .remove([quotation.pdf_path]);
+      if (storageError) {
+        console.warn("Quotation deleted, but its stored PDF could not be removed:", storageError.message);
+      }
+    }
+
+    setQuotations((current) => current.filter((q) => q.id !== quotation.id));
+    setDeletingQuotationId(null);
+  }
+
   // Bulk = saved from the bulk screen, or older quotations with more than one item.
   const isBulkQuotation = (q) =>
     Boolean(q.quotation_data?.isBulk) ||
@@ -1002,10 +1047,11 @@ export default function Quotation({ onClose, initialMode = "home" }) {
         : [];
 
       return items
-        .filter((item) => String(item.unitAllocation || "").trim().toLowerCase() === "manufacturing")
-        .map((item, index) => ({
+        .map((item, index) => ({ ...item, sourceIndex: index }))
+        .filter((item) => String(item.unitAllocation || "").trim().toLowerCase() === "manufacturing" && item.readyForDispatch !== true)
+        .map((item) => ({
           ...item,
-          productionKey: `${quotation.id}:${item.id || index}`,
+          productionKey: `${quotation.id}:${item.id || item.sourceIndex}`,
           quotationId: quotation.id,
           quotationNumber: quotation.quotation_number || "—",
           company: quotation.company || quotation.customer_name || "—",
@@ -1077,23 +1123,118 @@ export default function Quotation({ onClose, initialMode = "home" }) {
                     <th>Unit</th>
                     <th>Due Date</th>
                     <th>Extra Specifications</th>
+                    <th>Production Status</th>
+                    <th>Dispatch</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredProductionRows.map((item) => (
-                    <tr key={item.productionKey}>
-                      <td>{item.quotationNumber}</td>
-                      <td>{item.company}</td>
-                      <td>{item.description || "—"}</td>
-                      <td>{item.quantity ?? "—"}</td>
-                      <td>{item.unit || "—"}</td>
-                      <td>{item.dueDate || "—"}</td>
-                      <td>{item.extraSpecifications || "—"}</td>
-                    </tr>
-                  ))}
+                  {filteredProductionRows.map((item) => {
+                    const quotation = allocationQuotations.find((q) => q.id === item.quotationId);
+                    const status = item.productionStatus || "Work in Progress";
+                    const saving = allocationSavingId === `${item.quotationId}:${item.id || "legacy"}`;
+                    return (
+                      <tr key={item.productionKey}>
+                        <td>{item.quotationNumber}</td>
+                        <td>{item.company}</td>
+                        <td>{item.description || "—"}</td>
+                        <td>{item.quantity ?? "—"}</td>
+                        <td>{item.unit || "—"}</td>
+                        <td>{item.dueDate || "—"}</td>
+                        <td>{item.extraSpecifications || "—"}</td>
+                        <td>
+                          <select
+                            className={`production-status-select ${status === "Quality Check" ? "status-quality" : status === "Packing" ? "status-packing" : "status-progress"}`}
+                            value={status}
+                            disabled={saving}
+                            onChange={(event) => {
+                              const nextStatus = event.target.value;
+                              if (quotation) saveAllocationItemField(quotation, item.id, item.sourceIndex, "productionStatus", nextStatus);
+                            }}
+                          >
+                            <option value="Work in Progress">Work in Progress</option>
+                            <option value="Quality Check">Quality Check</option>
+                            <option value="Packing">Packing</option>
+                          </select>
+                        </td>
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          <button
+                            type="button"
+                            className="production-ready-button"
+                            disabled={saving || status !== "Packing"}
+                            title={status !== "Packing" ? "Move the item to Packing first" : "Move item to Dispatch"}
+                            onClick={() => {
+                              if (quotation && window.confirm("Move this item to Dispatch? It will be removed from Production Queue.")) {
+                                saveAllocationItemField(quotation, item.id, item.sourceIndex, "readyForDispatch", true);
+                              }
+                            }}
+                          >Ready for Dispatch</button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
+          )}
+        </main>
+      </div>
+    );
+  }
+
+  /* ================================================================ */
+  /* DISPATCH WORKSPACE                                                */
+  /* Items are included only after being marked in Production Queue.   */
+  /* ================================================================ */
+
+  if (mode === "dispatch") {
+    const dispatchRows = allocationQuotations.flatMap((quotation) => {
+      const items = Array.isArray(quotation.quotation_data?.items)
+        ? quotation.quotation_data.items
+        : [];
+      return items
+        .map((item, index) => ({ ...item, sourceIndex: index }))
+        .filter((item) => item.readyForDispatch === true)
+        .map((item, index) => ({
+          ...item,
+          dispatchKey: `${quotation.id}:${item.id || item.sourceIndex}`,
+          quotationId: quotation.id,
+          quotationNumber: quotation.quotation_number || "—",
+          company: quotation.company || quotation.customer_name || "—",
+        }));
+    });
+    const filteredDispatchRows = dispatchRows.filter((item) => {
+      const term = allocationSearch.trim().toLowerCase();
+      return !term ||
+        String(item.description || "").toLowerCase().includes(term) ||
+        String(item.quotationNumber || "").toLowerCase().includes(term) ||
+        String(item.company || "").toLowerCase().includes(term);
+    });
+
+    return (
+      <div className="quotation-page production-queue-page dispatch-queue-page">
+        <div className="quotation-toolbar no-print production-toolbar">
+          <div><strong>H.S. MARTIN</strong><span>Dispatch</span></div>
+          <div className="quotation-toolbar-actions">
+            <button type="button" className="quotation-secondary-button" onClick={() => window.history.back()}>Back</button>
+            <button type="button" className="quotation-secondary-button" onClick={onClose}>Main Home</button>
+          </div>
+        </div>
+        <main className="quotation-list-content production-content">
+          <div className="production-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "end", gap: 16, flexWrap: "wrap" }}>
+            <div><h1 style={{ marginBottom: 6 }}>Dispatch</h1><p style={{ margin: 0, color: "#64748b" }}>Items marked Ready for Dispatch in the Production Queue.</p></div>
+            <div style={{ background: "#f1f3f5", border: "1px solid #d1d5db", borderRadius: 10, padding: "12px 18px", minWidth: 130 }}>
+              <div style={{ fontSize: 12, color: "#52525b" }}>Ready for dispatch</div>
+              <strong style={{ fontSize: 25, color: "#374151" }}>{filteredDispatchRows.length}</strong>
+            </div>
+          </div>
+          <input type="search" value={allocationSearch} onChange={(event) => setAllocationSearch(event.target.value)} placeholder="Search item, quotation number or company..." style={{ width: "100%", maxWidth: 480, boxSizing: "border-box", margin: "18px 0", padding: "11px 13px", border: "1px solid #cbd5e1", borderRadius: 8 }} />
+          {allocationLoading ? <div className="quotation-message">Loading dispatch items...</div> : filteredDispatchRows.length === 0 ? (
+            <div className="quotation-empty-state"><h3>No items ready for dispatch</h3><p>Mark an item as Ready for Dispatch in the Production Queue to make it appear here.</p></div>
+          ) : (
+            <div className="quotation-list-table-wrap"><table className="quotation-list-table">
+              <thead><tr><th>Quotation No.</th><th>Company</th><th>Product / Item</th><th>Quantity</th><th>Unit</th><th>Due Date</th><th>Extra Specifications</th><th>Action</th></tr></thead>
+              <tbody>{filteredDispatchRows.map((item) => <tr key={item.dispatchKey}><td>{item.quotationNumber}</td><td>{item.company}</td><td>{item.description || "—"}</td><td>{item.quantity ?? "—"}</td><td>{item.unit || "—"}</td><td>{item.dueDate || "—"}</td><td>{item.extraSpecifications || "—"}</td><td><button type="button" className="dispatch-return-button" disabled={allocationSavingId === `${item.quotationId}:${item.id || `legacy-${item.sourceIndex}`}`} onClick={() => { const quotation = allocationQuotations.find((q) => q.id === item.quotationId); if (quotation && window.confirm("Return this item to its original queue?")) saveAllocationItemField(quotation, item.id, item.sourceIndex, "readyForDispatch", false); }}>Return to Queue</button></td></tr>)}</tbody>
+            </table></div>
           )}
         </main>
       </div>
@@ -1111,10 +1252,11 @@ export default function Quotation({ onClose, initialMode = "home" }) {
         : [];
 
       return items
-        .filter((item) => String(item.unitAllocation || "").trim().toLowerCase() === "trading")
-        .map((item, index) => ({
+        .map((item, index) => ({ ...item, sourceIndex: index }))
+        .filter((item) => String(item.unitAllocation || "").trim().toLowerCase() === "trading" && item.readyForDispatch !== true)
+        .map((item) => ({
           ...item,
-          tradingKey: `${quotation.id}:${item.id || index}`,
+          tradingKey: `${quotation.id}:${item.id || item.sourceIndex}`,
           quotationId: quotation.id,
           quotationNumber: quotation.quotation_number || "—",
           company: quotation.company || quotation.customer_name || "—",
@@ -1186,6 +1328,7 @@ export default function Quotation({ onClose, initialMode = "home" }) {
                     <th>Unit</th>
                     <th>Due Date</th>
                     <th>Extra Specifications</th>
+                    <th>Dispatch</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1198,6 +1341,7 @@ export default function Quotation({ onClose, initialMode = "home" }) {
                       <td>{item.unit || "—"}</td>
                       <td>{item.dueDate || "—"}</td>
                       <td>{item.extraSpecifications || "—"}</td>
+                      <td><button type="button" className="production-ready-button" disabled={allocationSavingId === `${item.quotationId}:${item.id || "legacy"}`} onClick={() => { const quotation = allocationQuotations.find((q) => q.id === item.quotationId); if (quotation && window.confirm("Move this trading item to Dispatch?")) saveAllocationItemField(quotation, item.id, item.sourceIndex, "readyForDispatch", true); }}>Ready for Dispatch</button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -1524,6 +1668,15 @@ export default function Quotation({ onClose, initialMode = "home" }) {
                             Mark sent
                           </button>
                         )}
+                        <button
+                          type="button"
+                          className="quotation-delete-button"
+                          onClick={() => deleteQuotation(q)}
+                          disabled={deletingQuotationId === q.id}
+                          title="Permanently delete this quotation"
+                        >
+                          {deletingQuotationId === q.id ? "Deleting…" : "Delete"}
+                        </button>
                       </td>
                     </tr>
                   ))}

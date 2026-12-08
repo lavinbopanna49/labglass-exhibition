@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { supabase } from "./supabase";
 import "./Home.css";
 
 import {
@@ -6,6 +7,7 @@ import {
   FileText,
   Factory,
   ShoppingCart,
+  Truck,
   LogOut,
   ArrowUpRight,
   BriefcaseBusiness
@@ -16,8 +18,37 @@ function Home({
   onOpenQuotations,
   onOpenProductionQueue,
   onOpenTradingQueue,
+  onOpenDispatch,
+  onOpenOrders,
   onLogout
 }) {
+  const [ongoingOrders, setOngoingOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function loadOngoingOrders() {
+      setOrdersLoading(true);
+      const { data, error } = await supabase
+        .from("quotations")
+        .select("id, quotation_number, company, customer_name, quotation_date, created_at, quotation_data")
+        .eq("is_ordered", true)
+        .order("created_at", { ascending: false })
+        .limit(6);
+      if (!active) return;
+      if (error) {
+        setOrdersError(error.message);
+        setOngoingOrders([]);
+      } else {
+        setOrdersError("");
+        setOngoingOrders(data || []);
+      }
+      setOrdersLoading(false);
+    }
+    loadOngoingOrders();
+    return () => { active = false; };
+  }, []);
   const modules = [
     {
       title: "Exhibition Management",
@@ -58,8 +89,40 @@ function Home({
       label: "Open Trading Queue",
       number: "04",
       color: "yellow"
+    },
+    {
+      title: "Dispatch",
+      description: "View items marked Ready for Dispatch in the Production Queue.",
+      icon: Truck,
+      action: onOpenDispatch,
+      label: "Open Dispatch",
+      number: "05",
+      color: "grey"
     }
   ];
+
+  function getOrderStatuses(order) {
+    let quotationData = order?.quotation_data;
+    if (typeof quotationData === "string") {
+      try { quotationData = JSON.parse(quotationData); } catch { quotationData = {}; }
+    }
+    const items = Array.isArray(quotationData?.items) ? quotationData.items : [];
+    if (!items.length) return ["Ordered"];
+    return [...new Set(items.map((item) => {
+      if (item?.readyForDispatch === true) return "Ready for Dispatch";
+      if (String(item?.unitAllocation || "").trim().toLowerCase() === "trading") return "Trading";
+      return item?.productionStatus || "Work in Progress";
+    }))];
+  }
+
+  function getStatusClass(status) {
+    if (status === "Work in Progress") return "progress";
+    if (status === "Quality Check") return "quality";
+    if (status === "Packing") return "packing";
+    if (status === "Ready for Dispatch") return "dispatch";
+    if (status === "Trading") return "trading";
+    return "ordered";
+  }
 
   return (
     <div className="portal-container">
@@ -102,6 +165,11 @@ function Home({
           color: #fff !important;
           background: #ca8a04 !important;
         }
+        .portal-module-card.grey { border-color: #d1d5db !important; }
+        .portal-module-card.grey .module-icon { color: #4b5563 !important; background: #f3f4f6 !important; border-color: #d1d5db !important; }
+        .portal-module-card.grey .module-arrow { color: #4b5563 !important; background: #f3f4f6 !important; }
+        .portal-module-card.grey:hover { border-color: #6b7280 !important; box-shadow: 0 12px 30px rgba(55, 65, 81, 0.12) !important; }
+        .portal-module-card.grey:hover .module-icon, .portal-module-card.grey:hover .module-arrow { color: #fff !important; background: #4b5563 !important; }
       `}</style>
       {/* HEADER */}
       <header className="portal-header">
@@ -142,6 +210,45 @@ function Home({
           </p>
         </section>
 
+        <section className="portal-ongoing-orders">
+          <div className="portal-orders-heading">
+            <div>
+              <h3>Ongoing Orders</h3>
+              <p>Customer orders currently marked as ordered</p>
+            </div>
+            <button type="button" className="portal-view-orders" onClick={onOpenOrders}>
+              View all orders <ArrowUpRight size={16} />
+            </button>
+          </div>
+
+          {ordersLoading ? (
+            <div className="portal-orders-empty">Loading ongoing orders...</div>
+          ) : ordersError ? (
+            <div className="portal-orders-empty portal-orders-error">{ordersError}</div>
+          ) : ongoingOrders.length === 0 ? (
+            <div className="portal-orders-empty">No ongoing orders found.</div>
+          ) : (
+            <div className="portal-orders-list">
+              {ongoingOrders.map((order) => (
+                <button key={order.id} type="button" className="portal-order-row" onClick={onOpenOrders}>
+                  <span className="portal-order-icon"><FileText size={18} /></span>
+                  <span className="portal-order-main">
+                    <strong>{order.company || "Unnamed company"}</strong>
+                    <small>{order.quotation_number || "Quotation"} {order.customer_name ? `· ${order.customer_name}` : ""}</small>
+                  </span>
+                  <span className="portal-order-statuses">
+                    {getOrderStatuses(order).map((status) => (
+                      <span key={status} className={`portal-order-status ${getStatusClass(status)}`}>{status}</span>
+                    ))}
+                  </span>
+                  <span className="portal-order-date">{order.quotation_date || "—"}</span>
+                  <ArrowUpRight className="portal-order-arrow" size={17} />
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* APPLICATIONS */}
         <section className="portal-modules">
           <div className="portal-section-heading">
@@ -150,7 +257,7 @@ function Home({
               <p>Select a workspace to get started</p>
             </div>
 
-            <span className="module-count">04 APPLICATIONS</span>
+            <span className="module-count">05 APPLICATIONS</span>
           </div>
 
           <div className="portal-module-grid">
@@ -189,6 +296,8 @@ function Home({
             })}
           </div>
         </section>
+
+
       </main>
 
       {/* FOOTER */}

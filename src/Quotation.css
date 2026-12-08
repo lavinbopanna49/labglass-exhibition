@@ -1812,3 +1812,82 @@ textarea:focus-visible {
   white-space: nowrap;
   min-width: 110px;
 }
+
+
+/* Dispatch workspace - neutral grey theme */
+.dispatch-queue-page .production-toolbar { border-bottom-color: #d1d5db; }
+.dispatch-queue-page .production-toolbar > div:first-child span { color: #4b5563; }
+.dispatch-queue-page .quotation-list-table thead { background: #f3f4f6; }
+.dispatch-queue-page .quotation-list-table th { background: #f3f4f6; color: #374151; }
+
+/* Production workflow statuses */
+.production-status-select {
+  min-width: 158px;
+  padding: 9px 11px;
+  border: 2px solid currentColor;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .01em;
+  cursor: pointer;
+}
+.production-status-select.status-progress {
+  color: #fff;
+  background: #1565c0;
+  border-color: #0d47a1;
+}
+.production-status-select.status-quality {
+  color: #fff;
+  background: #e87500;
+  border-color: #b45309;
+}
+.production-status-select.status-packing {
+  color: #fff;
+  background: #16803c;
+  border-color: #11632e;
+}
+.production-status-select option {
+  color: #172033;
+  background: #fff;
+  font-weight: 700;
+}
+.production-ready-button,
+.dispatch-return-button {
+  padding: 9px 12px;
+  border: 1px solid #166534;
+  border-radius: 7px;
+  color: #fff;
+  background: #15803d;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.production-ready-button:disabled { opacity: .42; cursor: not-allowed; }
+.dispatch-return-button { border-color: #6b7280; background: #6b7280; }
+.dispatch-return-button:hover { background: #4b5563; }
+.dispatch-queue-page .production-heading h1 { color: #374151; }
+
+
+/* Destructive action in quotation, bulk and orders lists */
+.quotation-delete-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 7px;
+  padding: 7px 10px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  background: #fff1f2;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.quotation-delete-button:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #991b1b;
+  color: #fff;
+}
+.quotation-delete-button:disabled { opacity: .55; cursor: wait; }
