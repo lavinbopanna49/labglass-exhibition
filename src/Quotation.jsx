@@ -195,11 +195,11 @@ function AreaField({ value, onChange, placeholder, rows = 3, charsPerLine = 70, 
 /* MAIN COMPONENT                                                      */
 /* ------------------------------------------------------------------ */
 
-export default function Quotation({ onClose }) {
+export default function Quotation({ onClose, initialMode = "home" }) {
   const params = new URLSearchParams(window.location.search);
   const visitorIdFromUrl = params.get("visitor_id");
 
-  const [mode, setMode] = useState("home");
+  const [mode, setMode] = useState(initialMode || "home");
 
   // Keep quotation screens in browser history so Back returns to the
   // previous quotation screen instead of leaving the quotation module.
@@ -257,6 +257,14 @@ export default function Quotation({ onClose }) {
   const [loadingQuotations, setLoadingQuotations] = useState(false);
   const [quotationError, setQuotationError] = useState("");
   const [editingQuotationId, setEditingQuotationId] = useState(null);
+
+  // Unit allocation is managed inside the quotation module and stored with each
+  // quotation item's existing quotation_data JSON.
+  const [allocationQuotations, setAllocationQuotations] = useState([]);
+  const [allocationLoading, setAllocationLoading] = useState(false);
+  const [allocationSavingId, setAllocationSavingId] = useState("");
+  const [allocationSearch, setAllocationSearch] = useState("");
+  const [allocationFilter, setAllocationFilter] = useState("all");
 
   const [saving, setSaving] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -463,6 +471,152 @@ export default function Quotation({ onClose }) {
     await loadQuotations();
   }
 
+  async function openUnitAllocation() {
+    navigateQuotationMode("allocation");
+    setAllocationLoading(true);
+    const { data, error } = await supabase
+      .from("quotations")
+      .select("id, quotation_number, company, customer_name, quotation_date, created_at, quotation_data")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setQuotationError(error.message);
+      setAllocationQuotations([]);
+    } else {
+      setQuotationError("");
+      setAllocationQuotations(data || []);
+    }
+    setAllocationLoading(false);
+  }
+
+  function openProductionQueue() {
+    navigateQuotationMode("production");
+  }
+
+  async function saveAllocationItemField(quotation, itemId, itemIndex, field, value) {
+    const allowedFields = ["unitAllocation", "dueDate", "extraSpecifications"];
+    if (!allowedFields.includes(field)) return;
+
+    // Read the latest in-memory quotation so edits to different fields do not
+    // overwrite one another when autosaves happen close together.
+    const latestQuotation =
+      allocationQuotations.find((q) => q.id === quotation.id) || quotation;
+    const currentData = latestQuotation.quotation_data || {};
+    const currentItems = Array.isArray(currentData.items) ? currentData.items : [];
+    const updatedItems = currentItems.map((item, index) =>
+      (itemId ? item.id === itemId : index === itemIndex)
+        ? { ...item, [field]: value || null }
+        : item
+    );
+    const updatedQuotationData = { ...currentData, items: updatedItems };
+    const savingKey = `${quotation.id}:${itemId || `legacy-${itemIndex}`}`;
+    setAllocationSavingId(savingKey);
+
+    // Optimistically update the page so the latest value is available to the
+    // next field save immediately.
+    setAllocationQuotations((current) =>
+      current.map((q) => q.id === quotation.id
+        ? { ...q, quotation_data: updatedQuotationData }
+        : q)
+    );
+
+    const { error } = await supabase
+      .from("quotations")
+      .update({ quotation_data: updatedQuotationData })
+      .eq("id", quotation.id);
+
+    setAllocationSavingId("");
+    if (error) {
+      alert("Could not save item details: " + error.message);
+      const { data } = await supabase
+        .from("quotations")
+        .select("id, quotation_number, company, customer_name, quotation_date, created_at, quotation_data")
+        .eq("id", quotation.id)
+        .single();
+      if (data) {
+        setAllocationQuotations((current) =>
+          current.map((q) => q.id === quotation.id ? data : q)
+        );
+      }
+    }
+  }
+
+  // Production Queue stays current without requiring a manual refresh.
+  // It loads on entry, listens for Supabase quotation changes, and refreshes
+  // when the browser tab becomes active again.
+  useEffect(() => {
+    if (mode !== "production") return undefined;
+
+    let active = true;
+
+    const refreshProductionData = async (showLoading = false) => {
+      if (showLoading) setAllocationLoading(true);
+
+      const { data, error } = await supabase
+        .from("quotations")
+        .select("id, quotation_number, company, customer_name, quotation_date, created_at, quotation_data")
+        .order("created_at", { ascending: false });
+
+      if (!active) return;
+
+      if (error) {
+        setQuotationError(error.message);
+      } else {
+        setQuotationError("");
+        setAllocationQuotations(data || []);
+      }
+
+      if (showLoading) setAllocationLoading(false);
+    };
+
+    refreshProductionData(true);
+
+    const channel = supabase
+      .channel("production-queue-quotation-updates")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "quotations" },
+        () => refreshProductionData(false)
+      )
+      .subscribe();
+
+    const handleFocus = () => refreshProductionData(false);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        refreshProductionData(false);
+      }
+    };
+
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    // Fallback polling also keeps the queue updated if Supabase Realtime
+    // has not been enabled for the quotations table.
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        refreshProductionData(false);
+      }
+    }, 30000);
+
+    return () => {
+      active = false;
+      window.clearInterval(pollId);
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      supabase.removeChannel(channel);
+    };
+  }, [mode]);
+
+  async function saveItemAllocation(quotation, itemId, itemIndex, allocation) {
+    return saveAllocationItemField(
+      quotation,
+      itemId,
+      itemIndex,
+      "unitAllocation",
+      allocation
+    );
+  }
+
   async function setQuotationOrdered(quotationId, isOrdered) {
     const { error } = await supabase
       .from("quotations")
@@ -511,7 +665,7 @@ export default function Quotation({ onClose }) {
         ? `Ready to print ${q.quotation_number}.`
         : `Editing ${q.quotation_number}. Save to replace its PDF with the revised quotation.`
     );
-    navigateQuotationMode(shouldPrint ? "create" : destinationMode);
+    navigateQuotationMode(shouldPrint ? (isBulkQuotation(q) ? "bulk-create" : "create") : destinationMode);
   }
 
   /* ---------------- Product rows ---------------- */
@@ -811,7 +965,321 @@ export default function Quotation({ onClose }) {
               <strong>Orders Placed</strong>
               <span>View quotations that customers have confirmed as orders.</span>
             </button>
+
+            <button type="button" className="quotation-management-card" onClick={openUnitAllocation}>
+              <span className="quotation-management-icon">▦</span>
+              <strong>Unit Allocation</strong>
+              <span>Assign each quotation item to Manufacturing or Trading.</span>
+            </button>
+
           </div>
+        </main>
+      </div>
+    );
+  }
+
+
+  /* ================================================================ */
+  /* PRODUCTION QUEUE                                                  */
+  /* ================================================================ */
+
+  if (mode === "production") {
+    const productionRows = allocationQuotations.flatMap((quotation) => {
+      const items = Array.isArray(quotation.quotation_data?.items)
+        ? quotation.quotation_data.items
+        : [];
+
+      return items
+        .filter((item) => item.unitAllocation === "Manufacturing")
+        .map((item, index) => ({
+          ...item,
+          productionKey: `${quotation.id}:${item.id || index}`,
+          quotationId: quotation.id,
+          quotationNumber: quotation.quotation_number || "—",
+          company: quotation.company || quotation.customer_name || "—",
+          quotationDate: quotation.quotation_date || quotation.created_at,
+        }));
+    });
+
+    const filteredProductionRows = productionRows.filter((item) => {
+      const term = allocationSearch.trim().toLowerCase();
+      return !term ||
+        String(item.description || "").toLowerCase().includes(term) ||
+        String(item.quotationNumber || "").toLowerCase().includes(term) ||
+        String(item.company || "").toLowerCase().includes(term);
+    });
+
+    return (
+      <div className="quotation-page production-queue-page">
+        <div className="quotation-toolbar no-print production-toolbar">
+          <div>
+            <strong>H.S. MARTIN</strong>
+            <span>Production Queue</span>
+          </div>
+          <div className="quotation-toolbar-actions">
+            <button type="button" className="quotation-secondary-button" onClick={() => window.history.back()}>
+              Back
+            </button>
+            <button type="button" className="quotation-secondary-button" onClick={onClose}>
+              Main Home
+            </button>
+          </div>
+        </div>
+
+        <main className="quotation-list-content production-content">
+          <div className="production-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "end", gap: 16, flexWrap: "wrap" }}>
+            <div>
+              <h1 style={{ marginBottom: 6 }}>Production Queue</h1>
+              <p className="quotation-list-subtitle">
+                Items assigned to Manufacturing in Unit Allocation appear here automatically.
+              </p>
+            </div>
+            <div style={{ background: "#eaf3f9", border: "1px solid #c8deed", borderRadius: 10, padding: "12px 18px", minWidth: 130 }}>
+              <div style={{ fontSize: 12, color: "#52687d" }}>Items in production</div>
+              <strong style={{ fontSize: 25, color: "#174b68" }}>{filteredProductionRows.length}</strong>
+            </div>
+          </div>
+
+          <input
+            type="search"
+            value={allocationSearch}
+            onChange={(event) => setAllocationSearch(event.target.value)}
+            placeholder="Search item, quotation number or company..."
+            style={{ width: "100%", maxWidth: 480, boxSizing: "border-box", margin: "18px 0", padding: "11px 13px", border: "1px solid #cbd5e1", borderRadius: 8 }}
+          />
+
+          {allocationLoading ? (
+            <div className="quotation-message">Loading production items...</div>
+          ) : filteredProductionRows.length === 0 ? (
+            <div className="quotation-empty-state">
+              <h3>No production items yet</h3>
+              <p>When you assign a quotation item to Manufacturing, it will appear here.</p>
+            </div>
+          ) : (
+            <div className="quotation-list-table-wrap">
+              <table className="quotation-list-table">
+                <thead>
+                  <tr>
+                    <th>Quotation No.</th>
+                    <th>Company</th>
+                    <th>Product / Item</th>
+                    <th>Quantity</th>
+                    <th>Unit</th>
+                    <th>Due Date</th>
+                    <th>Extra Specifications</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredProductionRows.map((item) => (
+                    <tr key={item.productionKey}>
+                      <td>{item.quotationNumber}</td>
+                      <td>{item.company}</td>
+                      <td>{item.description || "—"}</td>
+                      <td>{item.quantity ?? "—"}</td>
+                      <td>{item.unit || "—"}</td>
+                      <td>{item.dueDate || "—"}</td>
+                      <td>{item.extraSpecifications || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </main>
+      </div>
+    );
+  }
+
+  /* ================================================================ */
+  /* QUOTATION UNIT ALLOCATION                                         */
+  /* ================================================================ */
+
+  if (mode === "allocation") {
+    const visibleAllocationQuotations = allocationQuotations.filter((quotation) => {
+      const searchTerm = allocationSearch.trim().toLowerCase();
+      const matchesSearch =
+        !searchTerm ||
+        String(quotation.quotation_number || "").toLowerCase().includes(searchTerm) ||
+        String(quotation.company || "").toLowerCase().includes(searchTerm) ||
+        String(quotation.customer_name || "").toLowerCase().includes(searchTerm);
+
+      const items = Array.isArray(quotation.quotation_data?.items)
+        ? quotation.quotation_data.items
+        : [];
+      const allocations = items.map((item) => item.unitAllocation || "");
+      const hasAssigned = allocations.some(Boolean);
+      const hasUnassigned = allocations.some((value) => !value);
+
+      const matchesFilter =
+        allocationFilter === "all" ||
+        (allocationFilter === "unassigned" && hasUnassigned) ||
+        (allocationFilter === "assigned" && items.length > 0 && hasAssigned && !hasUnassigned);
+
+      return matchesSearch && matchesFilter;
+    });
+
+    return (
+      <div className="quotation-page">
+        <div className="quotation-toolbar no-print">
+          <div>
+            <strong>H.S. MARTIN</strong>
+            <span>Quotation Unit Allocation</span>
+          </div>
+          <div className="quotation-toolbar-actions">
+            <button type="button" className="quotation-secondary-button" onClick={() => window.history.back()}>
+              Back
+            </button>
+            <button type="button" className="quotation-secondary-button" onClick={() => navigateQuotationMode("home")}>
+              Quotation Home
+            </button>
+            <button type="button" className="quotation-secondary-button" onClick={openUnitAllocation}>
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        <main className="quotation-list-content">
+          <h1>Unit Allocation</h1>
+          <p className="quotation-list-subtitle">
+            Assign each quotation line item to Manufacturing or Trading. Changes save automatically.
+          </p>
+
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "18px 0" }}>
+            <input
+              type="search"
+              value={allocationSearch}
+              onChange={(event) => setAllocationSearch(event.target.value)}
+              placeholder="Search quotation number or company..."
+              style={{ flex: "1 1 260px", minWidth: 220, padding: "11px 13px", border: "1px solid #cbd5e1", borderRadius: 8 }}
+            />
+            <select
+              value={allocationFilter}
+              onChange={(event) => setAllocationFilter(event.target.value)}
+              style={{ minWidth: 180, padding: "11px 13px", border: "1px solid #cbd5e1", borderRadius: 8, background: "#fff" }}
+            >
+              <option value="all">All quotations</option>
+              <option value="unassigned">Needs allocation</option>
+              <option value="assigned">Fully assigned</option>
+            </select>
+          </div>
+
+          {allocationLoading ? (
+            <div className="quotation-message">Loading quotations...</div>
+          ) : visibleAllocationQuotations.length === 0 ? (
+            <div className="quotation-empty-state">
+              <h3>No quotations found</h3>
+              <p>Try changing the search or allocation filter.</p>
+            </div>
+          ) : (
+            <div style={{ display: "grid", gap: 16 }}>
+              {visibleAllocationQuotations.map((quotation) => {
+                const items = Array.isArray(quotation.quotation_data?.items)
+                  ? quotation.quotation_data.items
+                  : [];
+                const assignedCount = items.filter((item) =>
+                  ["Manufacturing", "Trading"].includes(item.unitAllocation)
+                ).length;
+
+                return (
+                  <article key={quotation.id} style={{ border: "1px solid #dbe4ec", borderRadius: 12, overflow: "hidden", background: "#fff" }}>
+                    <div style={{ padding: "15px 18px", background: "#eaf3f9", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                      <div>
+                        <strong style={{ color: "#174b68" }}>{quotation.quotation_number || "Quotation"}</strong>
+                        <div style={{ marginTop: 4, color: "#475569" }}>{quotation.company || quotation.customer_name || "No company"}</div>
+                      </div>
+                      <span style={{ fontSize: 13, color: "#475569", fontWeight: 600 }}>
+                        {assignedCount} / {items.length} items assigned
+                      </span>
+                    </div>
+
+                    {items.length === 0 ? (
+                      <p style={{ padding: 18, margin: 0, color: "#64748b" }}>This quotation has no saved item details.</p>
+                    ) : (
+                      <div style={{ overflowX: "auto" }}>
+                        <table style={{ width: "100%", minWidth: 1050, borderCollapse: "collapse" }}>
+                          <thead>
+                            <tr style={{ background: "#f8fafc", textAlign: "left" }}>
+                              <th style={{ padding: "11px 14px", minWidth: 180 }}>Item</th>
+                              <th style={{ padding: "11px 14px", width: 100 }}>Quantity</th>
+                              <th style={{ padding: "11px 14px", width: 200 }}>Allocation</th>
+                              <th style={{ padding: "11px 14px", width: 155 }}>Due Date</th>
+                              <th style={{ padding: "11px 14px", minWidth: 240 }}>Extra Specifications</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {items.map((item, index) => {
+                              const itemKey = item.id || `legacy-${index}`;
+                              const savingKey = `${quotation.id}:${item.id || `legacy-${index}`}`;
+                              return (
+                                <tr key={itemKey} style={{ borderTop: "1px solid #e2e8f0" }}>
+                                  <td style={{ padding: "12px 14px", fontWeight: 600 }}>{item.description || `Item ${index + 1}`}</td>
+                                  <td style={{ padding: "12px 14px" }}>{item.quantity ?? "—"}</td>
+                                  <td style={{ padding: "9px 14px" }}>
+                                    <select
+                                      value={item.unitAllocation || ""}
+                                      disabled={allocationSavingId === savingKey}
+                                      onChange={(event) => saveItemAllocation(quotation, item.id, index, event.target.value)}
+                                      style={{ width: "100%", padding: "9px 10px", border: "1px solid #cbd5e1", borderRadius: 7, background: "#fff", color: "#1e293b" }}
+                                    >
+                                      <option value="">Unassigned</option>
+                                      <option value="Manufacturing">Manufacturing</option>
+                                      <option value="Trading">Trading</option>
+                                    </select>
+                                  </td>
+                                  <td style={{ padding: "9px 14px" }}>
+                                    <input
+                                      type="date"
+                                      value={item.dueDate || ""}
+                                      disabled={allocationSavingId === savingKey}
+                                      onChange={(event) => saveAllocationItemField(quotation, item.id, index, "dueDate", event.target.value)}
+                                      style={{ width: "100%", minWidth: 135, padding: "9px 8px", border: "1px solid #cbd5e1", borderRadius: 7, color: "#1e293b", background: "#fff" }}
+                                      aria-label={`Due date for ${item.description || `item ${index + 1}`}`}
+                                    />
+                                  </td>
+                                  <td style={{ padding: "9px 14px" }}>
+                                    <textarea
+                                      value={item.extraSpecifications || ""}
+                                      disabled={allocationSavingId === savingKey}
+                                      onChange={(event) => {
+                                        const nextValue = event.target.value;
+                                        setAllocationQuotations((current) =>
+                                          current.map((q) => {
+                                            if (q.id !== quotation.id) return q;
+                                            const qData = q.quotation_data || {};
+                                            const qItems = Array.isArray(qData.items) ? qData.items : [];
+                                            return {
+                                              ...q,
+                                              quotation_data: {
+                                                ...qData,
+                                                items: qItems.map((existingItem, itemIndex) =>
+                                                  (item.id ? existingItem.id === item.id : itemIndex === index)
+                                                    ? { ...existingItem, extraSpecifications: nextValue }
+                                                    : existingItem
+                                                ),
+                                              },
+                                            };
+                                          })
+                                        );
+                                      }}
+                                      onBlur={(event) => saveAllocationItemField(quotation, item.id, index, "extraSpecifications", event.target.value.trim())}
+                                      placeholder="Add specifications..."
+                                      rows={2}
+                                      style={{ width: "100%", minWidth: 220, resize: "vertical", padding: "8px 10px", border: "1px solid #cbd5e1", borderRadius: 7, color: "#1e293b", font: "inherit", fontSize: 13 }}
+                                      aria-label={`Extra specifications for ${item.description || `item ${index + 1}`}`}
+                                    />
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </main>
       </div>
     );
@@ -947,8 +1415,9 @@ export default function Quotation({ onClose }) {
     <div className={`quotation-page ql-page quotation-create-page ${mode === "bulk-create" ? "bulk-quotation-page" : ""}`}>
       <style>{`
         .quotation-create-page { background:#e8f3e8; min-height:100vh; }
-        /* Make the two quotation workflows unmistakably separate pages. */
-        .quotation-create-page.bulk-quotation-page { background:#eaf2fb; }
+        /* Standard and Bulk share the same visual design. Their only
+           difference is the page arrangement used for Bulk PDF output. */
+        .quotation-create-page.bulk-quotation-page { background:#e8f3e8; }
         .quotation-mode-indicator {
           max-width:1180px; margin:14px auto 0; padding:10px 14px;
           display:flex; align-items:center; gap:12px; border-radius:8px;
@@ -962,11 +1431,7 @@ export default function Quotation({ onClose }) {
         }
         .quotation-mode-indicator strong { display:block; font-size:13px; }
         .quotation-mode-indicator small { display:block; margin-top:2px; font-size:11px; color:#54715e; }
-        .bulk-quotation-page .quotation-mode-indicator {
-          border-left-color:#245b91; background:#f3f8ff; color:#173e68;
-        }
-        .bulk-quotation-page .quotation-mode-indicator .mode-tag { background:#245b91; }
-        .bulk-quotation-page .quotation-mode-indicator small { color:#58718d; }
+
         @media(max-width:850px) {
           .quotation-mode-indicator { margin:10px 10px 0; align-items:flex-start; }
         }
@@ -1004,6 +1469,59 @@ export default function Quotation({ onClose }) {
           min-height: 297mm !important;
           height: auto !important;
           overflow: visible !important;
+        }
+        /* Bulk uses two deliberate A4 pages while retaining the same letterhead,
+           typography, table and footer styles as Standard. */
+        .bulk-quotation-page .ql-sheet {
+          display:block !important;
+          width:210mm !important;
+          min-height:0 !important;
+          height:auto !important;
+          padding:0 !important;
+          box-sizing:border-box !important;
+          overflow:visible !important;
+          background:transparent !important;
+        }
+        /* display:contents keeps Standard's existing document flow unchanged. */
+        .quotation-letter-content,
+        .quotation-details-content {
+          display:contents;
+        }
+        .bulk-quotation-page .quotation-letter-content,
+        .bulk-quotation-page .quotation-details-content {
+          display:flex;
+          flex-direction:column;
+          width:210mm;
+          min-height:297mm;
+          box-sizing:border-box;
+          padding:15mm 16mm 13mm;
+          background:#fff;
+          overflow:visible;
+        }
+        .bulk-quotation-page .quotation-letter-closing {
+          margin-top:auto !important;
+          padding-top:15mm;
+        }
+        .bulk-quotation-page .quotation-details-content {
+          page-break-before:always;
+          break-before:page;
+        }
+        .bulk-quotation-page .quotation-details-content .ql-footer-signoff {
+          margin-top:auto !important;
+        }
+        @media screen {
+          .bulk-quotation-page .quotation-letter-content,
+          .bulk-quotation-page .quotation-details-content {
+            margin:0 auto 16px;
+            box-shadow:0 10px 35px rgba(15,35,65,.12);
+          }
+        }
+        @media print {
+          .bulk-quotation-page .quotation-letter-content,
+          .bulk-quotation-page .quotation-details-content {
+            margin:0 !important;
+            box-shadow:none !important;
+          }
         }
         .quotation-create-page .ql-footer-signoff {
           display: flex !important;
@@ -1154,6 +1672,7 @@ export default function Quotation({ onClose }) {
 
       {/* ============ THE LETTER ============ */}
       <main className="ql-sheet" ref={quotationSheetRef}>
+        <div className="quotation-letter-content">
        
 {/* LETTERHEAD — H.S. MARTIN + AGI GROUP */}
 <header className="ql-letterhead">
@@ -1284,11 +1803,13 @@ export default function Quotation({ onClose }) {
           <AreaField value={intro} onChange={setIntro} rows={3} />
         </section>
 
-        <section className="ql-block">
+        <section className="ql-block quotation-letter-closing">
           <AreaField value={closing} onChange={setClosing} rows={2} />
         </section>
+        </div>
 
-        {/* PRODUCTS TABLE — always starts at the top of PDF page 2 */}
+        <div className="quotation-details-content">
+        {/* PRODUCTS TABLE — Bulk starts this section on page 2; Standard keeps its existing flow. */}
         <section className="ql-block ql-products-page">
           <table className="ql-table">
             <thead>
@@ -1378,17 +1899,19 @@ export default function Quotation({ onClose }) {
                 <td className="no-print"></td>
               </tr>
 
-              {showSpecialDiscountInTable && discountPercent > 0 && (
+              {showSpecialDiscountInTable && (
                 <>
-                  <tr>
+                  <tr className="ql-discount-row">
                     <td></td>
                     <td colSpan={3} className="ql-right">
                       Less Special Discount @ {discountPercent}%
                     </td>
-                    <td className="ql-right">- {amountText(discountAmount)}</td>
+                    <td className="ql-right">
+                      - {amountText(discountAmount)}
+                    </td>
                     <td className="no-print"></td>
                   </tr>
-                  <tr className="ql-total-row">
+                  <tr className="ql-total-row ql-net-amount-row">
                     <td></td>
                     <td colSpan={3} className="ql-right">
                       <strong>Net Amount</strong>
@@ -1524,9 +2047,10 @@ export default function Quotation({ onClose }) {
             www.hs-martin.in
           </footer>
         </div>
+        </div>
 
       </main>
       </div>
     </div>
-  );
+ );
 }

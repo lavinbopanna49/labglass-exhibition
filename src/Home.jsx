@@ -1,17 +1,21 @@
-
 import React from "react";
 import "./Home.css";
 
 import {
   LayoutDashboard,
   FileText,
+  Factory,
   LogOut,
   ArrowUpRight,
   BriefcaseBusiness
 } from "lucide-react";
 
-function Home({ onOpenDashboard, onOpenQuotations, onLogout }) {
-
+function Home({
+  onOpenDashboard,
+  onOpenQuotations,
+  onOpenProductionQueue,
+  onLogout
+}) {
   const modules = [
     {
       title: "Exhibition Management",
@@ -32,15 +36,44 @@ function Home({ onOpenDashboard, onOpenQuotations, onLogout }) {
       label: "Open Quotations",
       number: "02",
       color: "green"
+    },
+    {
+      title: "Production Queue",
+      description:
+        "View quotation items allocated to Manufacturing and track the production workload.",
+      icon: Factory,
+      action: onOpenProductionQueue,
+      label: "Open Production Queue",
+      number: "03",
+      color: "red"
     }
   ];
 
   return (
     <div className="portal-container">
-
+      <style>{`
+        .portal-module-card.red { border-color: #fecaca !important; }
+        .portal-module-card.red .module-icon {
+          color: #b91c1c !important;
+          background: #fee2e2 !important;
+          border-color: #fecaca !important;
+        }
+        .portal-module-card.red .module-arrow {
+          color: #b91c1c !important;
+          background: #fee2e2 !important;
+        }
+        .portal-module-card.red:hover {
+          border-color: #dc2626 !important;
+          box-shadow: 0 12px 30px rgba(185, 28, 28, 0.12) !important;
+        }
+        .portal-module-card.red:hover .module-icon,
+        .portal-module-card.red:hover .module-arrow {
+          color: #fff !important;
+          background: #b91c1c !important;
+        }
+      `}</style>
       {/* HEADER */}
       <header className="portal-header">
-
         <div className="portal-brand">
           <img
             src="/hsm-watermark.png"
@@ -58,15 +91,12 @@ function Home({ onOpenDashboard, onOpenQuotations, onLogout }) {
           <LogOut size={16} />
           <span>Logout</span>
         </button>
-
       </header>
 
       {/* MAIN CONTENT */}
       <main className="portal-main">
-
         {/* WELCOME SECTION */}
         <section className="portal-welcome">
-
           <div className="portal-eyebrow">
             <BriefcaseBusiness size={15} />
             <span>BUSINESS MANAGEMENT PORTAL</span>
@@ -79,43 +109,36 @@ function Home({ onOpenDashboard, onOpenQuotations, onLogout }) {
           <p>
             <br />
           </p>
-
         </section>
 
         {/* APPLICATIONS */}
         <section className="portal-modules">
-
           <div className="portal-section-heading">
             <div>
               <h3>Your Applications</h3>
               <p>Select a workspace to get started</p>
             </div>
 
-            <span className="module-count">02 APPLICATIONS</span>
+            <span className="module-count">03 APPLICATIONS</span>
           </div>
 
           <div className="portal-module-grid">
-
             {modules.map((module) => {
               const Icon = module.icon;
 
               return (
                 <button
                   key={module.number}
+                  type="button"
                   className={`portal-module-card ${module.color}`}
                   onClick={module.action}
                 >
-
                   <div className="module-top">
-
                     <div className="module-icon">
                       <Icon size={25} strokeWidth={1.8} />
                     </div>
 
-                    <span className="module-number">
-                      {module.number}
-                    </span>
-
+                    <span className="module-number">{module.number}</span>
                   </div>
 
                   <div className="module-content">
@@ -130,15 +153,11 @@ function Home({ onOpenDashboard, onOpenQuotations, onLogout }) {
                       <ArrowUpRight size={19} />
                     </div>
                   </div>
-
                 </button>
               );
             })}
-
           </div>
-
         </section>
-
       </main>
 
       {/* FOOTER */}
@@ -146,7 +165,6 @@ function Home({ onOpenDashboard, onOpenQuotations, onLogout }) {
         <span>H. S. Martin Process Systems Pvt. Ltd.</span>
         <span>www.hsmartin-india.com</span>
       </footer>
-
     </div>
   );
 }

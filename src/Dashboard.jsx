@@ -129,6 +129,7 @@ const [exhibitionFilterText, setExhibitionFilterText] = useState("");
   });
 
   const [visitors, setVisitors] = useState([]);
+
   const [visitorForm, setVisitorForm] = useState(emptyVisitor);
   const [editingVisitor, setEditingVisitor] = useState(null);
 
@@ -278,6 +279,7 @@ const [exhibitionFilterText, setExhibitionFilterText] = useState("");
 
     if (error) alert(error.message);
   }
+
 
   // CREATE EXHIBITION
   async function createExhibition(event) {
@@ -2344,6 +2346,7 @@ onClick={() => {
             )}
           </section>
         )}
+
 
         {/* ORDERS AND FEEDBACK */}
         {activeTab === "Orders & Feedback" && (

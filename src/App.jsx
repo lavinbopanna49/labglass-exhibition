@@ -160,6 +160,11 @@ function App() {
         return;
       }
 
+      if (screen === "production") {
+        changePage("production");
+        return;
+      }
+
       if (screen === "login") {
         console.log("[APP] signing out because Back reached login");
         supabase.auth.signOut();
@@ -204,11 +209,28 @@ function App() {
     changePage("quotation");
   }
 
-  // RETURN TO HOME FROM QUOTATIONS
+  // OPEN PRODUCTION QUEUE AS A MAIN-LEVEL APP PAGE
+  function openProductionQueue(event) {
+    stopDefault(event);
+    console.log("[APP] Production Queue button clicked");
+
+    if (currentPageRef.current === "production") return;
+
+    window.history.pushState(
+      { appScreen: "production" },
+      "",
+      window.location.href
+    );
+
+    changePage("production");
+  }
+
+  // RETURN TO HOME FROM QUOTATIONS OR PRODUCTION
   function returnHome(event) {
     stopDefault(event);
 
-    if (window.history.state?.appScreen === "quotation") {
+    const currentScreen = window.history.state?.appScreen;
+    if (currentScreen === "quotation" || currentScreen === "production") {
       window.history.back();
     } else {
       changePage("home");
@@ -254,6 +276,7 @@ function App() {
       <Home
         onOpenDashboard={openDashboard}
         onOpenQuotations={openQuotations}
+        onOpenProductionQueue={openProductionQueue}
         onLogout={logout}
       />
     );
@@ -263,6 +286,14 @@ function App() {
     return (
       <PageErrorBoundary onBack={() => changePage("home")}>
         <Quotation onClose={returnHome} />
+      </PageErrorBoundary>
+    );
+  }
+
+  if (currentPage === "production") {
+    return (
+      <PageErrorBoundary onBack={() => changePage("home")}>
+        <Quotation initialMode="production" onClose={returnHome} />
       </PageErrorBoundary>
     );
   }
