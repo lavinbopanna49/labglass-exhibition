@@ -268,6 +268,9 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
   const [allocationSavingId, setAllocationSavingId] = useState("");
   const [allocationSearch, setAllocationSearch] = useState("");
   const [allocationFilter, setAllocationFilter] = useState("all");
+  const [expandedDispatchKey, setExpandedDispatchKey] = useState("");
+  const [dispatchView, setDispatchView] = useState("ready");
+  const [dispatchDrafts, setDispatchDrafts] = useState({});
 
   const [saving, setSaving] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -503,7 +506,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
   }
 
   async function saveAllocationItemField(quotation, itemId, itemIndex, field, value) {
-    const allowedFields = ["unitAllocation", "dueDate", "extraSpecifications", "readyForDispatch", "productionStatus", "dispatchedAt"];
+    const allowedFields = ["unitAllocation", "dueDate", "extraSpecifications", "readyForDispatch", "productionStatus", "dispatchedAt", "dispatchDetails"];
     if (!allowedFields.includes(field)) return;
 
     // Employees update only their permitted manufacturing workflow fields in
@@ -515,6 +518,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
         readyForDispatch: "ready_for_dispatch",
         productionStatus: "production_status",
         dispatchedAt: "dispatched_at",
+        dispatchDetails: "dispatch_details",
       };
       const column = employeeFieldMap[field];
       if (!column) return;
@@ -526,7 +530,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
       setAllocationSavingId("");
       if (error) {
         alert("Could not save manufacturing update: " + error.message);
-        return;
+        return false;
       }
       setAllocationQuotations((current) => current.map((q) => q.id === quotation.id ? {
         ...q,
@@ -535,7 +539,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           ...(item.id === quotation.id ? { [field]: value } : {})
         })) }
       } : q));
-      return;
+      return true;
     }
 
     // Read the latest in-memory quotation so edits to different fields do not
@@ -579,7 +583,9 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           current.map((q) => q.id === quotation.id ? data : q)
         );
       }
+      return false;
     }
+    return true;
   }
 
   // Production Queue stays current without requiring a manual refresh.
@@ -596,7 +602,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
       let data, error;
       if (isEmployee) {
         const result = await supabase.from("employee_jobs")
-          .select("id,iso_number,product,quantity,unit,unit_allocation,due_date,extra_specifications,production_status,ready_for_dispatch,dispatched_at,created_at,updated_at")
+          .select("id,iso_number,product,quantity,unit,unit_allocation,due_date,extra_specifications,production_status,ready_for_dispatch,dispatched_at,dispatch_details,created_at,updated_at")
           .order("created_at", { ascending: false });
         error = result.error;
         data = (result.data || []).map((row) => ({
@@ -609,6 +615,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
             productionStatus: row.production_status,
             readyForDispatch: row.ready_for_dispatch,
             dispatchedAt: row.dispatched_at,
+            dispatchDetails: row.dispatch_details || {},
           }] }
         }));
       } else {
@@ -1294,10 +1301,34 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
       const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
       return local.toISOString().slice(0, 10);
     };
+    const updateDispatchDraft = (item, field, value) => {
+      setDispatchDrafts((current) => ({
+        ...current,
+        [item.dispatchKey]: {
+          ...(current[item.dispatchKey] || item.dispatchDetails || {}),
+          [field]: value,
+        },
+      }));
+    };
+
+    const saveDispatchDetails = async (item) => {
+      const quotation = allocationQuotations.find((q) => q.id === item.quotationId);
+      if (!quotation) return;
+      const details = dispatchDrafts[item.dispatchKey] || item.dispatchDetails || {};
+      const saved = await saveAllocationItemField(quotation, item.id, item.sourceIndex, "dispatchDetails", details);
+      if (saved) setExpandedDispatchKey("");
+    };
+
     const markAsDispatched = (item) => {
       const quotation = allocationQuotations.find((q) => q.id === item.quotationId);
-      if (quotation && window.confirm(`Mark ${item.isoNumber} — ${item.description || "item"} as dispatched today?`)) {
-        saveAllocationItemField(quotation, item.id, item.sourceIndex, "dispatchedAt", todayLocal());
+      const details = dispatchDrafts[item.dispatchKey] || item.dispatchDetails || {};
+      if (!details.dispatchDate) {
+        alert("Please enter the dispatch date in Dispatch Details before marking this item as dispatched.");
+        setExpandedDispatchKey(item.dispatchKey);
+        return;
+      }
+      if (quotation && window.confirm(`Mark ${item.isoNumber} — ${item.description || "item"} as dispatched?`)) {
+        saveAllocationItemField(quotation, item.id, item.sourceIndex, "dispatchedAt", details.dispatchDate);
       }
     };
 
@@ -1313,34 +1344,84 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
         <main className="quotation-list-content production-content">
           <div className="production-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "end", gap: 16, flexWrap: "wrap" }}>
             <div><h1 style={{ marginBottom: 6 }}>Dispatch</h1><p style={{ margin: 0, color: "#64748b" }}>Track items awaiting dispatch and maintain a dated dispatch history.</p></div>
-            <div style={{ background: "#f1f3f5", border: "1px solid #d1d5db", borderRadius: 10, padding: "12px 18px", minWidth: 130 }}>
-              <div style={{ fontSize: 12, color: "#52525b" }}>Ready for dispatch</div>
-              <strong style={{ fontSize: 25, color: "#374151" }}>{dispatchRows.length}</strong>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <button type="button" onClick={() => setDispatchView("ready")} aria-pressed={dispatchView === "ready"} style={{ textAlign: "left", cursor: "pointer", background: dispatchView === "ready" ? "linear-gradient(135deg,#dbeafe,#eff6ff)" : "#f8fafc", border: dispatchView === "ready" ? "2px solid #3b82f6" : "1px solid #cbd5e1", borderRadius: 12, padding: "12px 18px", minWidth: 145 }}>
+                <div style={{ fontSize: 12, color: "#1d4ed8", fontWeight: 700 }}>READY FOR DISPATCH</div>
+                <strong style={{ fontSize: 26, color: "#1e40af" }}>{dispatchRows.length}</strong>
+              </button>
+              <button type="button" onClick={() => setDispatchView("dispatched")} aria-pressed={dispatchView === "dispatched"} style={{ textAlign: "left", cursor: "pointer", background: dispatchView === "dispatched" ? "linear-gradient(135deg,#dcfce7,#f0fdf4)" : "#f8fafc", border: dispatchView === "dispatched" ? "2px solid #16a34a" : "1px solid #cbd5e1", borderRadius: 12, padding: "12px 18px", minWidth: 145 }}>
+                <div style={{ fontSize: 12, color: "#15803d", fontWeight: 700 }}>DISPATCHED</div>
+                <strong style={{ fontSize: 26, color: "#166534" }}>{dispatchedRows.length}</strong>
+              </button>
             </div>
           </div>
           <input type="search" value={allocationSearch} onChange={(event) => setAllocationSearch(event.target.value)} placeholder="Search ISO number or product..." style={{ width: "100%", maxWidth: 480, boxSizing: "border-box", margin: "18px 0", padding: "11px 13px", border: "1px solid #cbd5e1", borderRadius: 8 }} />
-          <section style={{ marginBottom: 32 }}>
-            <h2 style={{ margin: "8px 0 14px", fontSize: 20 }}>Ready for Dispatch</h2>
+          {dispatchView === "ready" && <section style={{ marginBottom: 32 }}>
+            <h2 style={{ margin: "8px 0 14px", fontSize: 20, color: "#1d4ed8" }}>Ready for Dispatch</h2>
             {allocationLoading ? <div className="quotation-message">Loading dispatch items...</div> : filteredDispatchRows.length === 0 ? (
               <div className="quotation-empty-state"><h3>No items ready for dispatch</h3><p>Mark an item as Ready for Dispatch in the Production Queue to make it appear here.</p></div>
             ) : (
               <div className="quotation-list-table-wrap"><table className="quotation-list-table">
-                <thead><tr><th>ISO Job No.</th><th>Product / Item</th><th>Quantity</th><th>Unit</th><th>Due Date</th><th>Extra Specifications</th><th>Action</th></tr></thead>
-                <tbody>{filteredDispatchRows.map((item) => <tr key={item.dispatchKey}><td><strong>{item.isoNumber}</strong></td><td>{item.description || "—"}</td><td>{item.quantity ?? "—"}</td><td>{item.unit || "—"}</td><td>{item.dueDate || "—"}</td><td>{item.extraSpecifications || "—"}</td><td><button type="button" className="dispatch-return-button" disabled={allocationSavingId === String(item.quotationId)} onClick={() => markAsDispatched(item)}>Mark Dispatched</button></td></tr>)}</tbody>
+                <thead><tr><th>ISO Job No.</th><th>Product / Item</th><th>Quantity</th><th>Unit</th><th>Due Date</th><th>Extra Specifications</th><th>Dispatch Details</th><th>Action</th></tr></thead>
+                <tbody>{filteredDispatchRows.map((item) => {
+                  const draft = dispatchDrafts[item.dispatchKey] || item.dispatchDetails || {};
+                  const expanded = expandedDispatchKey === item.dispatchKey;
+                  const saving = allocationSavingId === String(item.quotationId);
+                  return <>
+                    <tr key={item.dispatchKey}>
+                      <td><strong>{item.isoNumber}</strong></td><td>{item.description || "—"}</td><td>{item.quantity ?? "—"}</td><td>{item.unit || "—"}</td><td>{item.dueDate || "—"}</td><td>{item.extraSpecifications || "—"}</td>
+                      <td><button type="button" className="dispatch-return-button" onClick={() => setExpandedDispatchKey(expanded ? "" : item.dispatchKey)}>{expanded ? "Close Details" : (item.dispatchDetails && Object.values(item.dispatchDetails).some(Boolean) ? "Edit Details" : "Enter Details")}</button></td>
+                      <td><button type="button" className="dispatch-return-button" disabled={saving} onClick={() => markAsDispatched(item)}>Mark Dispatched</button></td>
+                    </tr>
+                    {expanded && <tr key={`${item.dispatchKey}-details`}><td colSpan={8}>
+                      <div style={{ background: "#f8fafc", border: "1px solid #dbe3ec", borderRadius: 10, padding: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12 }}>
+                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Dispatch Date<input type="date" value={draft.dispatchDate || ""} onChange={(e) => updateDispatchDraft(item, "dispatchDate", e.target.value)} /></label>
+                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Transporter / Courier<input value={draft.transporter || ""} onChange={(e) => updateDispatchDraft(item, "transporter", e.target.value)} placeholder="Transporter name" /></label>
+                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Vehicle Number<input value={draft.vehicleNumber || ""} onChange={(e) => updateDispatchDraft(item, "vehicleNumber", e.target.value)} placeholder="e.g. KA 03 AB 1234" /></label>
+                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>LR / Docket Number<input value={draft.lrNumber || ""} onChange={(e) => updateDispatchDraft(item, "lrNumber", e.target.value)} placeholder="LR or docket number" /></label>
+                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Number of Packages<input type="number" min="0" value={draft.packages || ""} onChange={(e) => updateDispatchDraft(item, "packages", e.target.value)} placeholder="Packages" /></label>
+                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Remarks<input value={draft.remarks || ""} onChange={(e) => updateDispatchDraft(item, "remarks", e.target.value)} placeholder="Optional remarks" /></label>
+                        <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", gap: 8 }}><button type="button" className="dispatch-return-button" disabled={saving} onClick={() => saveDispatchDetails(item)}>Save Dispatch Details</button></div>
+                      </div>
+                    </td></tr>}
+                  </>;
+                })}</tbody>
               </table></div>
             )}
-          </section>
-          <section>
-            <h2 style={{ margin: "8px 0 14px", fontSize: 20 }}>Dispatched</h2>
+          </section>}
+          {dispatchView === "dispatched" && <section>
+            <h2 style={{ margin: "8px 0 14px", fontSize: 20, color: "#15803d" }}>Dispatched</h2>
             {filteredDispatchedRows.length === 0 ? (
               <div className="quotation-empty-state"><h3>No dispatched items yet</h3><p>Items marked as dispatched will appear here with their dispatch date.</p></div>
             ) : (
               <div className="quotation-list-table-wrap"><table className="quotation-list-table">
-                <thead><tr><th>ISO Job No.</th><th>Product / Item</th><th>Quantity</th><th>Unit</th><th>Due Date</th><th>Dispatch Date</th></tr></thead>
-                <tbody>{filteredDispatchedRows.map((item) => <tr key={item.dispatchKey}><td><strong>{item.isoNumber}</strong></td><td>{item.description || "—"}</td><td>{item.quantity ?? "—"}</td><td>{item.unit || "—"}</td><td>{item.dueDate || "—"}</td><td>{item.dispatchedAt || "—"}</td></tr>)}</tbody>
+                <thead><tr><th>ISO Job No.</th><th>Product / Item</th><th>Quantity</th><th>Unit</th><th>Due Date</th><th>Dispatch Date</th><th>Dispatch Details</th></tr></thead>
+                <tbody>{filteredDispatchedRows.map((item) => {
+                  const draft = dispatchDrafts[item.dispatchKey] || item.dispatchDetails || {};
+                  const expanded = expandedDispatchKey === item.dispatchKey;
+                  const quotation = allocationQuotations.find((q) => q.id === item.quotationId);
+                  const saving = allocationSavingId === String(item.quotationId);
+                  return <>
+                    <tr key={item.dispatchKey} style={{ background: "#f0fdf4" }}>
+                      <td><strong style={{ color: "#166534" }}>{item.isoNumber}</strong></td><td>{item.description || "—"}</td><td>{item.quantity ?? "—"}</td><td>{item.unit || "—"}</td><td>{item.dueDate || "—"}</td><td><span style={{ display: "inline-block", background: "#dcfce7", color: "#166534", borderRadius: 999, padding: "4px 9px", fontWeight: 700 }}>{item.dispatchedAt || "—"}</span></td>
+                      <td><button type="button" className="dispatch-return-button" onClick={() => setExpandedDispatchKey(expanded ? "" : item.dispatchKey)}>{expanded ? "Close Details" : "View / Edit Details"}</button></td>
+                    </tr>
+                    {expanded && <tr key={`${item.dispatchKey}-details`}><td colSpan={7}>
+                      <div style={{ background: "#f8fafc", border: "1px solid #dbe3ec", borderRadius: 10, padding: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12 }}>
+                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Dispatch Date<input type="date" value={draft.dispatchDate || item.dispatchedAt || ""} onChange={(e) => updateDispatchDraft(item, "dispatchDate", e.target.value)} /></label>
+                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Transporter / Courier<input value={draft.transporter || ""} onChange={(e) => updateDispatchDraft(item, "transporter", e.target.value)} placeholder="Transporter name" /></label>
+                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Vehicle Number<input value={draft.vehicleNumber || ""} onChange={(e) => updateDispatchDraft(item, "vehicleNumber", e.target.value)} placeholder="e.g. KA 03 AB 1234" /></label>
+                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>LR / Docket Number<input value={draft.lrNumber || ""} onChange={(e) => updateDispatchDraft(item, "lrNumber", e.target.value)} placeholder="LR or docket number" /></label>
+                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Number of Packages<input type="number" min="0" value={draft.packages || ""} onChange={(e) => updateDispatchDraft(item, "packages", e.target.value)} placeholder="Packages" /></label>
+                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Remarks<input value={draft.remarks || ""} onChange={(e) => updateDispatchDraft(item, "remarks", e.target.value)} placeholder="Optional remarks" /></label>
+                        <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", gap: 8 }}><button type="button" className="dispatch-return-button" disabled={saving || !quotation} onClick={() => saveDispatchDetails(item)}>Save Dispatch Details</button></div>
+                      </div>
+                    </td></tr>}
+                  </>;
+                })}</tbody>
               </table></div>
             )}
-          </section>
+          </section>}
         </main>
       </div>
     );
