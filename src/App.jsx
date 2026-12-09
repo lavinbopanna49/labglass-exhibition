@@ -111,19 +111,26 @@ function App() {
 
   const isLoggedIn = Boolean(session);
 
-  // Resolve the authenticated user's role from Supabase before rendering
-  // protected workspaces. The database RLS policies remain the real security layer.
+  // Resolve the role only when the authenticated user changes.
+  // Supabase may emit TOKEN_REFRESHED when the tab regains focus. The session
+  // object changes then, but the user does not. Avoid unmounting Quotation by
+  // temporarily switching the app to the "Checking login" screen.
+  const sessionUserId = session?.user?.id ?? null;
+
   useEffect(() => {
     let active = true;
+
     async function loadRole() {
-      if (!session) {
+      if (!sessionUserId) {
         setUserRole(null);
         setRoleLoading(false);
         return;
       }
+
       setRoleLoading(true);
       const { data, error } = await supabase.rpc("get_user_role");
       if (!active) return;
+
       if (error) {
         console.error("[APP] Could not load user role:", error.message);
         setUserRole("employee");
@@ -132,9 +139,10 @@ function App() {
       }
       setRoleLoading(false);
     }
+
     loadRole();
     return () => { active = false; };
-  }, [session]);
+  }, [sessionUserId]);
 
   const allowedForRole = (page) => userRole === "admin" ||
     ["home", "dashboard", "production", "dispatch"].includes(page);

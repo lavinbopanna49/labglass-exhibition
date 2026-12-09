@@ -309,6 +309,70 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
   const [validity, setValidity] = useState(DEFAULTS.validity);
 
   const taxes = `GST @ ${Number(gstRate) || 0}% Extra`;
+  const quotationDraftKey = "hs-martin-quotation-draft-v1";
+  const [draftSavedAt, setDraftSavedAt] = useState("");
+
+  // Autosave the working quotation locally as the user types. This protects
+  // the draft when switching apps with Alt+Tab, refreshing, or returning later.
+  useEffect(() => {
+    if (mode !== "create" && mode !== "bulk-create") return;
+    const draft = {
+      mode, fy, sequence, reference, referenceEdited, quotationDate, customer,
+      selectedVisitorId, salutation, subject, intro, closing, items, discount,
+      gstRate, showGstInTotals, showSpecialDiscountInTable, prices, delivery,
+      payments, forTerms, validity, editingQuotationId, savedAt: new Date().toISOString(),
+    };
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(quotationDraftKey, JSON.stringify(draft));
+        setDraftSavedAt(draft.savedAt);
+      } catch (error) {
+        console.warn("Could not autosave quotation draft locally:", error);
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [mode, fy, sequence, reference, referenceEdited, quotationDate, customer,
+      selectedVisitorId, salutation, subject, intro, closing, items, discount,
+      gstRate, showGstInTotals, showSpecialDiscountInTable, prices, delivery,
+      payments, forTerms, validity, editingQuotationId]);
+
+  function restoreQuotationDraft(draft) {
+    if (!draft) return false;
+    setFy(draft.fy || financialYear());
+    setSequence(draft.sequence || 1);
+    setReference(draft.reference || "");
+    setReferenceEdited(Boolean(draft.referenceEdited));
+    setQuotationDate(draft.quotationDate || new Date().toISOString().slice(0, 10));
+    setCustomer(draft.customer || emptyCustomer);
+    setSelectedVisitorId(draft.selectedVisitorId || "");
+    setSalutation(draft.salutation || DEFAULTS.salutation);
+    setSubject(draft.subject || DEFAULTS.subject);
+    setIntro(draft.intro || DEFAULTS.intro);
+    setClosing(draft.closing || DEFAULTS.closing);
+    setItems(Array.isArray(draft.items) && draft.items.length ? draft.items : [createItem()]);
+    setDiscount(draft.discount ?? 0);
+    setGstRate(draft.gstRate ?? 18);
+    setShowGstInTotals(Boolean(draft.showGstInTotals));
+    setShowSpecialDiscountInTable(draft.showSpecialDiscountInTable ?? true);
+    setPrices(draft.prices || DEFAULTS.prices);
+    setDelivery(draft.delivery || DEFAULTS.delivery);
+    setPayments(draft.payments || DEFAULTS.payments);
+    setForTerms(draft.forTerms || DEFAULTS.forTerms);
+    setValidity(draft.validity || DEFAULTS.validity);
+    setEditingQuotationId(draft.editingQuotationId || null);
+    setMode(draft.mode === "bulk-create" ? "bulk-create" : "create");
+    setDraftSavedAt(draft.savedAt || "");
+    return true;
+  }
+
+  function getSavedQuotationDraft() {
+    try {
+      const raw = window.localStorage.getItem(quotationDraftKey);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
 
   // Keep the reference in step with the company name unless typed by hand.
   useEffect(() => {
@@ -438,12 +502,24 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
   }
 
   async function openCreateQuotation() {
-    await startNewQuotation("create");
+    const draft = getSavedQuotationDraft();
+    if (draft && window.confirm("A saved quotation draft was found. Would you like to resume it?")) {
+      restoreQuotationDraft(draft);
+      navigateQuotationMode(draft.mode === "bulk-create" ? "bulk-create" : "create");
+    } else {
+      await startNewQuotation("create");
+    }
     if (!visitors.length) await loadVisitors();
   }
 
   async function openCreateBulkQuotation() {
-    await startNewQuotation("bulk-create");
+    const draft = getSavedQuotationDraft();
+    if (draft && window.confirm("A saved quotation draft was found. Would you like to resume it?")) {
+      restoreQuotationDraft(draft);
+      navigateQuotationMode(draft.mode === "bulk-create" ? "bulk-create" : "create");
+    } else {
+      await startNewQuotation("bulk-create");
+    }
     if (!visitors.length) await loadVisitors();
   }
 
@@ -959,6 +1035,8 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
         ? `Quotation ${reference} revised successfully.`
         : `Quotation ${reference} created and PDF saved successfully.`);
       setEditingQuotationId(null);
+      try { window.localStorage.removeItem(quotationDraftKey); } catch {}
+      setDraftSavedAt("");
       await loadQuotations();
       navigateQuotationMode(mode === "bulk-create" ? "bulk" : "all");
     } catch (error) {
@@ -2091,6 +2169,11 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
       </div>
 
       {saveMessage && <div className="quotation-save-message no-print">{saveMessage}</div>}
+      {(mode === "create" || mode === "bulk-create") && (
+        <div className="no-print" style={{ maxWidth: 1180, margin: "0 auto 10px", padding: "0 12px", color: "#39734a", fontSize: 12 }}>
+          {draftSavedAt ? `Draft autosaved on this device at ${new Date(draftSavedAt).toLocaleTimeString()}` : "Autosaving draft…"}
+        </div>
+      )}
 
       <div className="quotation-create-workspace">
       {/* CUSTOMER PICKER (screen only) */}
@@ -2215,20 +2298,20 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
 </section>
 
 
-        {/* ADDRESSEE */}
+        {/* ADDRESSEE: company name and address in one editable field.
+            The first line remains the company name in the database; all
+            following lines remain the postal address. */}
         <section className="ql-address">
-          <label className="quotation-required-label no-print">CUSTOMER COMPANY <span>* REQUIRED</span></label>
-          <TextField
-            value={customer.company}
-            onChange={(value) => updateCustomer("company", value)}
-            placeholder="Customer company name (required)"
-            className="ql-wide"
-          />
+          <label className="quotation-required-label no-print">CUSTOMER NAME &amp; ADDRESS <span>* REQUIRED</span></label>
           <AreaField
-            value={customer.address}
-            onChange={(value) => updateCustomer("address", value)}
-            placeholder={"Address lines\ne.g. Santa Monica Works\nCorlim, North Goa,\n403110 - India"}
-            rows={4}
+            value={[customer.company, customer.address].filter(Boolean).join("\n")}
+            onChange={(value) => {
+              const lines = value.split("\n");
+              updateCustomer("company", lines.shift() || "");
+              updateCustomer("address", lines.join("\n"));
+            }}
+            placeholder={"Customer company name (required)\nStreet / building\nArea, city, state\nPIN code - Country"}
+            rows={5}
           />
         </section>
 
