@@ -226,11 +226,10 @@ function Home({
           </p>
         </section>
 
-        {userRole === "admin" && <section className="portal-ongoing-orders">
+        {userRole === "admin" && <section className="portal-ongoing-orders" style={{ position: "relative", top: "-8px" }}>
           <div className="portal-orders-heading">
             <div>
               <h3>Ongoing Orders</h3>
-              <p>Customer orders currently marked as ordered</p>
             </div>
             <button type="button" className="portal-view-orders" onClick={onOpenOrders}>
               View all orders <ArrowUpRight size={16} />
@@ -250,7 +249,7 @@ function Home({
                   <span className="portal-order-icon"><FileText size={18} /></span>
                   <span className="portal-order-main">
                     <strong>{order.iso_number || "ISO number pending"}</strong>
-                    <small>Internal order reference</small>
+                    <small>Access Through Quotations</small>
                   </span>
                   <span className="portal-order-statuses">
                     {getOrderStatuses(order).map((status) => (

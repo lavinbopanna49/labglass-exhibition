@@ -3,6 +3,7 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { supabase } from "./supabase";
 import agiGroupLogo from "./assets/agi-group-logo.jpg";
+import hsmInsignia from "./assets/hsm-insignia.png";
 import "./Quotation.css";
 import "./QuotationLetter.css";
 
@@ -2877,6 +2878,24 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
             page-break-before:always;
           }
         }
+        /* First-page letter spacing: separate the reference from the letterhead
+           and give the customer/subject/body paragraphs a little more breathing room. */
+        .quotation-create-page .quotation-letter-content .ql-letterhead {
+          margin-bottom: 70px !important;
+        }
+        .quotation-create-page .quotation-letter-content .ql-ref {
+          margin-bottom: 30px !important;
+        }
+        .quotation-create-page .quotation-letter-content .ql-address {
+          margin-bottom: 26px !important;
+        }
+        .quotation-create-page .quotation-letter-content .ql-block {
+          margin-bottom: 23px !important;
+        }
+        .quotation-create-page .quotation-letter-content .quotation-letter-closing {
+          margin-bottom: 28px !important;
+        }
+
         .quotation-create-page .ql-footer-signoff {
           display: flex !important;
           flex-direction: column !important;
@@ -2887,7 +2906,9 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           height: auto !important;
           min-height: 0 !important;
           box-sizing: border-box !important;
-          margin: auto 0 0 !important;
+          /* Keep the sign-off close to the final paragraph instead of
+             pushing it to the bottom and leaving a large empty gap. */
+          margin: 24px 0 0 !important;
           padding: 8px 0 0 !important;
           overflow: visible !important;
           page-break-inside: avoid !important;
@@ -3188,6 +3209,11 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
               <p>Thanking You</p>
               <p className="ql-gap">Yours truly,</p>
               <p><strong>For H.S Martin Process Systems (India) Private Limited</strong></p>
+              <img
+                src={hsmInsignia}
+                alt="Authorised signatory stamp"
+                style={{ display: "block", height: "85px", width: "auto", margin: "6px 0" }}
+              />
               <p className="ql-signatory">Authorised Signatory</p>
             </section>
             <footer className="ql-footer">
@@ -3451,6 +3477,11 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
             <p>
               <strong>For H.S Martin Process Systems (India) Private Limited</strong>
             </p>
+            <img
+              src={hsmInsignia}
+              alt="Authorised signatory stamp"
+              style={{ display: "block", height: "85px", width: "auto", margin: "6px 0" }}
+            />
             <p className="ql-signatory">Authorised Signatory</p>
           </section>
 
