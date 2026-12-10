@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import html2pdf from "html2pdf.js";
+import html2canvas from "html2canvas";
+import { jsPDF } from "jspdf";
 import { supabase } from "./supabase";
 import agiGroupLogo from "./assets/agi-group-logo.jpg";
 import "./Quotation.css";
@@ -123,6 +124,219 @@ async function waitForQuotationImages(root) {
       });
     })
   );
+}
+
+// Builds the PDF page by page from an off-screen copy of the quotation, so
+// EVERY A4 page carries the company letterhead at the top and the signatory +
+// registered-office footer at the bottom.
+//
+//   Bulk:     page 1 is the covering letter. The product table starts on its
+//             own page and continues onto further pages if it is long.
+//   Standard: one flowing letter. Page 1 holds the letter and as many product
+//             rows as fit; any further page repeats the letterhead and signatory.
+//
+// Product rows are never cut in half. The totals rows stay with the table, and
+// the terms move to a new page if they do not fit under it.
+async function buildQuotationPdf(sheet, isBulk, itemCount) {
+  const PAGE_W = 210;
+  const PAGE_H = 297;
+
+  const pageRoot = sheet.closest(".quotation-page");
+  const stage = document.createElement("div");
+  stage.className = pageRoot ? pageRoot.className : "";
+  stage.style.cssText =
+    "position:absolute;left:-12000px;top:0;display:block;width:210mm;min-height:0;margin:0;padding:0;background:#fff;overflow:visible;";
+  const scroll = { x: window.scrollX, y: window.scrollY };
+  document.body.appendChild(stage);
+  window.scrollTo(0, 0);
+
+  try {
+    // Height of one A4 page in CSS pixels.
+    const probe = document.createElement("div");
+    probe.style.cssText = "width:1px;height:297mm;";
+    stage.appendChild(probe);
+    const pageHeightPx = probe.getBoundingClientRect().height;
+    stage.removeChild(probe);
+
+    const host = isBulk ? sheet.cloneNode(false) : stage;
+    if (isBulk) stage.appendChild(host);
+    const pages = [];
+
+    let flat;
+    let makeShell;
+    if (isBulk) {
+      const letterEl = sheet.querySelector(".quotation-letter-content");
+      const detailsEl = sheet.querySelector(".quotation-details-content");
+      if (!letterEl || !detailsEl) throw new Error("Could not find the bulk quotation pages.");
+
+      // Page 1: the covering letter (already has its own letterhead and signatory).
+      const letterPage = letterEl.cloneNode(true);
+      host.appendChild(letterPage);
+      pages.push(letterPage);
+
+      flat = Array.from(detailsEl.children);
+      makeShell = () => detailsEl.cloneNode(false);
+    } else {
+      flat = [];
+      Array.from(sheet.children).forEach((child) => {
+        if (
+          child.classList.contains("quotation-letter-content") ||
+          child.classList.contains("quotation-details-content")
+        ) {
+          flat.push(...Array.from(child.children));
+        } else {
+          flat.push(child);
+        }
+      });
+      makeShell = () => sheet.cloneNode(false);
+    }
+
+    // Split the flow into: top blocks | products table | terms | signatory.
+    const productsIdx = flat.findIndex((n) => n.classList.contains("ql-products-page"));
+    let signoffIdx = -1;
+    flat.forEach((n, i) => {
+      if (n.classList.contains("ql-footer-signoff")) signoffIdx = i;
+    });
+    if (productsIdx < 0 || signoffIdx < 0) {
+      throw new Error("Could not find the product table or signatory block to build the PDF.");
+    }
+
+    const preBlocks = flat.slice(0, productsIdx);
+    const productsEl = flat[productsIdx];
+    const afterBlocks = flat.slice(productsIdx + 1, signoffIdx);
+    const signoffEl = flat[signoffIdx];
+    const letterheadEl = preBlocks.find((n) => n.classList.contains("ql-letterhead")) || preBlocks[0];
+    const contTop = letterheadEl ? [letterheadEl] : [];
+
+    const tableEl = productsEl.querySelector("table");
+    const theadEl = tableEl.tHead;
+    const bodyRows = Array.from(tableEl.tBodies[0].rows);
+    const itemRows = bodyRows.slice(0, itemCount);
+    const summaryRows = bodyRows.slice(itemCount);
+
+    const overflows = (page) => page.el.getBoundingClientRect().height > pageHeightPx + 2;
+
+    // Every page = top blocks + table (optional) + signatory/footer.
+    const addPage = async (topNodes, { withTable = true } = {}) => {
+      const el = makeShell();
+      topNodes.forEach((n) => el.appendChild(n.cloneNode(true)));
+
+      let section = null;
+      let tbody = null;
+      if (withTable) {
+        section = productsEl.cloneNode(false);
+        const table = tableEl.cloneNode(false);
+        if (theadEl) table.appendChild(theadEl.cloneNode(true));
+        tbody = tableEl.tBodies[0].cloneNode(false);
+        table.appendChild(tbody);
+        section.appendChild(table);
+        el.appendChild(section);
+      }
+
+      const signoff = signoffEl.cloneNode(true);
+      el.appendChild(signoff);
+      host.appendChild(el);
+      await waitForQuotationImages(el);
+
+      const page = { el, section, tbody, signoff };
+      pages.push(el);
+      return page;
+    };
+
+    // Standard keeps the whole letter on page 1; Bulk starts the table on a fresh page.
+    const canDropTable = preBlocks.length > contTop.length;
+    let current = await addPage(preBlocks);
+    current.first = true;
+
+    for (const row of itemRows) {
+      const rowClone = row.cloneNode(true);
+      current.tbody.appendChild(rowClone);
+      if (!overflows(current)) continue;
+
+      current.tbody.removeChild(rowClone);
+
+      if (current.tbody.children.length === 0) {
+        if (current.first && canDropTable) {
+          // Not even one row fits under the letter: the table starts on page 2.
+          current.el.removeChild(current.section);
+          current.tbody = null;
+        } else {
+          // A single row taller than a whole page: keep it (sliced below).
+          current.tbody.appendChild(rowClone);
+          continue;
+        }
+      }
+
+      current = await addPage(contTop);
+      current.tbody.appendChild(rowClone);
+    }
+
+    // Totals rows stay with the table. If they do not fit, carry the last item row with them.
+    let last = current;
+    const rowsOnLast = last.tbody.children.length;
+    summaryRows.forEach((r) => last.tbody.appendChild(r.cloneNode(true)));
+    if (overflows(last) && rowsOnLast > 1) {
+      for (let i = 0; i < summaryRows.length; i++) last.tbody.removeChild(last.tbody.lastChild);
+      const carried = last.tbody.removeChild(last.tbody.lastChild);
+      last = await addPage(contTop);
+      last.tbody.appendChild(carried);
+      summaryRows.forEach((r) => last.tbody.appendChild(r.cloneNode(true)));
+    }
+
+    // Terms & conditions go under the table; if they do not fit they get their own page.
+    if (afterBlocks.length) {
+      const nodes = afterBlocks.map((n) => n.cloneNode(true));
+      nodes.forEach((n) => last.el.insertBefore(n, last.signoff));
+      if (overflows(last)) {
+        nodes.forEach((n) => last.el.removeChild(n));
+        const extra = await addPage(contTop, { withTable: false });
+        afterBlocks.forEach((n) => extra.el.insertBefore(n.cloneNode(true), extra.signoff));
+      }
+    }
+
+    await waitForQuotationImages(stage);
+    if (document.fonts?.ready) await document.fonts.ready;
+
+    const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+    let firstPage = true;
+
+    for (const el of pages) {
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        windowWidth: 1200,
+        scrollX: 0,
+        scrollY: 0,
+        useCORS: true,
+        allowTaint: false,
+        imageTimeout: 20000,
+        backgroundColor: "#ffffff",
+      });
+
+      // Safety net: if a page is still taller than A4, slice it instead of losing content.
+      const pxPerPage = Math.floor((canvas.width * PAGE_H) / PAGE_W);
+      const slices = Math.max(1, Math.ceil((canvas.height - 4) / pxPerPage));
+
+      for (let s = 0; s < slices; s++) {
+        const sliceH = Math.min(pxPerPage, canvas.height - s * pxPerPage);
+        const slice = document.createElement("canvas");
+        slice.width = canvas.width;
+        slice.height = sliceH;
+        const ctx = slice.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, slice.width, slice.height);
+        ctx.drawImage(canvas, 0, s * pxPerPage, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+
+        if (!firstPage) pdf.addPage();
+        firstPage = false;
+        pdf.addImage(slice.toDataURL("image/jpeg", 0.98), "JPEG", 0, 0, PAGE_W, (sliceH * PAGE_W) / canvas.width);
+      }
+    }
+
+    return pdf.output("blob");
+  } finally {
+    stage.remove();
+    window.scrollTo(scroll.x, scroll.y);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -901,24 +1115,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
       await waitForQuotationImages(sheet);
       if (document.fonts?.ready) await document.fonts.ready;
 
-      const pdfBlob = await html2pdf()
-        .set({
-          margin: 0,
-          filename: `${reference.replace(/[^a-zA-Z0-9-_]/g, "_")}.pdf`,
-          image: { type: "jpeg", quality: 0.98 },
-          html2canvas: {
-            scale: 2,
-            windowWidth: 1200,
-            useCORS: true,
-            allowTaint: false,
-            imageTimeout: 20000,
-            backgroundColor: "#ffffff",
-          },
-          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-          pagebreak: { mode: ["avoid-all", "css", "legacy"], avoid: [".ql-footer-signoff", ".ql-footer", ".ql-signoff", "tr"] },
-        })
-        .from(sheet)
-        .outputPdf("blob");
+      const pdfBlob = await buildQuotationPdf(sheet, mode === "bulk-create", items.length);
 
       const previewUrl = URL.createObjectURL(pdfBlob);
       previewWindow.location.href = previewUrl;
@@ -962,29 +1159,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
       await waitForQuotationImages(sheet);
       if (document.fonts?.ready) await document.fonts.ready;
 
-      const pdfBlob = await html2pdf()
-        .set({
-          margin: 0,
-          filename: `${reference.replace(/[^a-zA-Z0-9-_]/g, "_")}.pdf`,
-          image: { type: "jpeg", quality: 0.98 },
-          html2canvas: {
-            scale: 2,
-            // Force desktop layout during PDF capture, even if the browser
-            // window is narrow and the on-screen page is using mobile CSS.
-            windowWidth: 1200,
-            useCORS: true,
-            allowTaint: false,
-            imageTimeout: 20000,
-            backgroundColor: "#ffffff",
-          },
-          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-          pagebreak: {
-            mode: ["avoid-all", "css", "legacy"],
-            avoid: [".ql-footer-signoff", ".ql-footer", ".ql-signoff", "tr"],
-          }
-        })
-        .from(sheet)
-        .outputPdf("blob");
+      const pdfBlob = await buildQuotationPdf(sheet, mode === "bulk-create", items.length);
       sheet.classList.remove("pdf-exporting");
 
       const safeReference = reference.replace(/[^a-zA-Z0-9-_]/g, "_");
@@ -2028,6 +2203,10 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
         .quotation-details-content {
           display:contents;
         }
+        /* Each Bulk block is one A4 page. It is a flex column so the
+           sign-off + registered-office footer can be pinned to the bottom.
+           The PDF is built by capturing each block separately, so the
+           second letterhead always starts page 2. */
         .bulk-quotation-page .quotation-letter-content,
         .bulk-quotation-page .quotation-details-content {
           display:flex;
@@ -2039,14 +2218,21 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           background:#fff;
           overflow:visible;
         }
+
+        /* Page 2 letterhead. The page break itself is applied to the
+           .quotation-details-content block (see @media print below), so the
+           header has no break of its own. */
+        .bulk-quotation-page .ql-repeated-letterhead {
+          display:flex;
+          break-inside:avoid !important;
+          page-break-inside:avoid !important;
+          margin-bottom:10mm;
+        }
         .bulk-quotation-page .quotation-letter-closing {
-          margin-top:auto !important;
-          padding-top:15mm;
+          margin-bottom:10mm;
         }
-        .bulk-quotation-page .quotation-details-content {
-          page-break-before:always;
-          break-before:page;
-        }
+        /* Pin sign-off + footer to the bottom of page 1 and page 2. */
+        .bulk-quotation-page .quotation-letter-content .ql-footer-signoff,
         .bulk-quotation-page .quotation-details-content .ql-footer-signoff {
           margin-top:auto !important;
         }
@@ -2062,6 +2248,10 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           .bulk-quotation-page .quotation-details-content {
             margin:0 !important;
             box-shadow:none !important;
+          }
+          .bulk-quotation-page .quotation-details-content {
+            break-before:page;
+            page-break-before:always;
           }
         }
         .quotation-create-page .ql-footer-signoff {
@@ -2353,26 +2543,45 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           <AreaField value={closing} onChange={setClosing} rows={2} />
         </section>
 
-        {/* SIGN-OFF ON THE FIRST LETTERHEAD PAGE */}
-        <div className="ql-footer-signoff">
-          <section className="ql-block ql-signoff">
-            <p>Thanking You</p>
-            <p className="ql-gap">Yours truly,</p>
-            <p>
-              <strong>For H.S Martin Process Systems (India) Private Limited</strong>
-            </p>
-            <p className="ql-signatory">Authorised Signatory</p>
-          </section>
+        {/* Bulk page 1 also carries its own signatory block. Standard quotations keep one signatory at the end. */}
+        {mode === "bulk-create" && (
+          <div className="ql-footer-signoff ql-page-signoff">
+            <section className="ql-block ql-signoff">
+              <p>Thanking You</p>
+              <p className="ql-gap">Yours truly,</p>
+              <p><strong>For H.S Martin Process Systems (India) Private Limited</strong></p>
+              <p className="ql-signatory">Authorised Signatory</p>
+            </section>
+            <footer className="ql-footer">
+              Registered Office: Unit 607 E Ecstasy Business Park, JSD Road, Mulund West,
+              Mumbai 400 080. CIN No: U29268MH2009PTC192974 | PAN : AANCS0966M |
+              www.hs-martin.in
+            </footer>
+          </div>
+        )}
 
-          <footer className="ql-footer">
-            Registered Office: Unit 607 E Ecstasy Business Park, JSD Road, Mulund West,
-            Mumbai 400 080. CIN No: U29268MH2009PTC192974 | PAN : AANCS0966M |
-            www.hs-martin.in
-          </footer>
-        </div>
         </div>
 
         <div className="quotation-details-content">
+        {/* Bulk page 2 repeats the company letterhead so every printed page is independently branded. */}
+        {mode === "bulk-create" && (
+          <header className="ql-letterhead ql-repeated-letterhead">
+            <div className="ql-brand-column">
+              <div className="ql-logo-block">
+                <img src="/hsm-watermark.png" alt="H.S. Martin" className="ql-logo" />
+                <span className="ql-logo-text">H.S. MARTIN</span>
+              </div>
+              <img src={agiGroupLogo} alt="AGI Group" className="ql-agi-logo" />
+            </div>
+            <div className="ql-company">
+              <h1>H.S. Martin Process Systems (India) Private Limited</h1>
+              <p className="ql-formerly">(Formerly Syrris Scientific Equipment Private Limited)</p>
+              <p>No 1/2 Narayanaswamy Compound, FCI Road, Doorvaninagar Post,</p>
+              <p>Bangalore 560016, INDIA</p>
+              <p>Email: Sales@hsmartin-india.com</p>
+            </div>
+          </header>
+        )}
         {/* PRODUCTS TABLE — Bulk starts this section on page 2; Standard keeps its existing flow. */}
         <section className="ql-block ql-products-page">
           <table className="ql-table">
@@ -2593,6 +2802,26 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           </div>
 
         </section>
+
+        {/* Keep the signatory at the end of the complete quotation. This places
+            it on page 1 when the quotation fits on one page, and on the final
+            page when the quotation continues onto a second page. */}
+        <div className="ql-footer-signoff">
+          <section className="ql-block ql-signoff">
+            <p>Thanking You</p>
+            <p className="ql-gap">Yours truly,</p>
+            <p>
+              <strong>For H.S Martin Process Systems (India) Private Limited</strong>
+            </p>
+            <p className="ql-signatory">Authorised Signatory</p>
+          </section>
+
+          <footer className="ql-footer">
+            Registered Office: Unit 607 E Ecstasy Business Park, JSD Road, Mulund West,
+            Mumbai 400 080. CIN No: U29268MH2009PTC192974 | PAN : AANCS0966M |
+            www.hs-martin.in
+          </footer>
+        </div>
 
         </div>
 
