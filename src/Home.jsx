@@ -13,6 +13,18 @@ import {
   BriefcaseBusiness
 } from "lucide-react";
 
+// An order is finished once every allocated item has been dispatched.
+function isFullyDispatched(order) {
+  let data = order?.quotation_data;
+  if (typeof data === "string") {
+    try { data = JSON.parse(data); } catch { data = {}; }
+  }
+  const allocated = (data?.items || []).filter((item) =>
+    ["manufacturing", "trading"].includes(String(item?.unitAllocation || "").trim().toLowerCase())
+  );
+  return allocated.length > 0 && allocated.every((item) => Boolean(item.dispatchedAt));
+}
+
 function Home({
   onOpenDashboard,
   onOpenQuotations,
@@ -36,15 +48,15 @@ function Home({
         .from("quotations")
         .select("id, iso_number, quotation_date, created_at, quotation_data")
         .eq("is_ordered", true)
-        .order("created_at", { ascending: false })
-        .limit(6);
+        .order("created_at", { ascending: false });
       if (!active) return;
       if (error) {
         setOrdersError(error.message);
         setOngoingOrders([]);
       } else {
         setOrdersError("");
-        setOngoingOrders(data || []);
+        // Filter before taking 6, so dispatched orders do not use up the places.
+        setOngoingOrders((data || []).filter((order) => !isFullyDispatched(order)).slice(0, 6));
       }
       setOrdersLoading(false);
     }

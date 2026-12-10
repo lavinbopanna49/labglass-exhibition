@@ -34,8 +34,43 @@ class PageErrorBoundary extends React.Component {
         </div>
       );
     }
-
     return this.props.children;
+  }
+}
+
+function pageFromPath(pathname) {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  switch (path) {
+    case "/":
+    case "/home":
+      return "home";
+    case "/dashboard":
+    case "/dashboard/overview":
+      return "dashboard";
+    case "/quotations":
+      return "quotation";
+    case "/orders":
+      return "orders";
+    case "/production":
+      return "production";
+    case "/trading":
+      return "trading";
+    case "/dispatch":
+      return "dispatch";
+    default:
+      return "home";
+  }
+}
+
+function pathForPage(page) {
+  switch (page) {
+    case "dashboard": return "/dashboard";
+    case "quotation": return "/quotations";
+    case "orders": return "/orders";
+    case "production": return "/production";
+    case "trading": return "/trading";
+    case "dispatch": return "/dispatch";
+    default: return "/";
   }
 }
 
@@ -50,17 +85,35 @@ function stopDefault(event) {
 function App() {
   const [session, setSession] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
-  const [currentPage, setCurrentPage] = useState("home");
+  const [currentPage, setCurrentPage] = useState(() => pageFromPath(window.location.pathname));
   const [userRole, setUserRole] = useState(null);
   const [roleLoading, setRoleLoading] = useState(true);
 
-  const currentPageRef = useRef("home");
+  const currentPageRef = useRef(currentPage);
   const historyReadyRef = useRef(false);
 
   function changePage(page) {
     console.log("[APP] page →", page);
     currentPageRef.current = page;
     setCurrentPage(page);
+  }
+
+  // Every main application screen has a real, distinct URL.
+  // Browser Back/Forward follows these URLs; it is not simulated with
+  // multiple history entries that all point to the same address.
+  function navigatePage(page, { replace = false } = {}) {
+    const path = pathForPage(page);
+    const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
+    if (currentPath !== path) {
+      window.history[replace ? "replaceState" : "pushState"](
+        { appRoute: page },
+        "",
+        path
+      );
+    } else {
+      window.history.replaceState({ appRoute: page }, "", path);
+    }
+    changePage(page);
   }
 
   // LOG PAGE LOADS AND UNLOADS
@@ -71,7 +124,6 @@ function App() {
     function onPageHide(event) {
       console.log("[APP] page is UNLOADING, bfcache:", event.persisted);
     }
-
     window.addEventListener("pagehide", onPageHide);
     return () => window.removeEventListener("pagehide", onPageHide);
   }, []);
@@ -80,13 +132,11 @@ function App() {
   useEffect(() => {
     async function checkSession() {
       const { data, error } = await supabase.auth.getSession();
-
       if (error) {
         console.log("[APP] getSession error:", error.message);
       } else {
         setSession(data.session);
       }
-
       setCheckingSession(false);
     }
 
@@ -97,24 +147,20 @@ function App() {
     } = supabase.auth.onAuthStateChange((event, newSession) => {
       console.log("[APP] auth event:", event, "logged in:", Boolean(newSession));
       setSession(newSession);
-
       if (!newSession) {
         historyReadyRef.current = false;
         changePage("home");
+        window.history.replaceState({ appRoute: "home" }, "", "/");
       }
     });
 
-    return () => {
-      subscription.unsubscribe();
-    };
+    return () => subscription.unsubscribe();
   }, []);
 
   const isLoggedIn = Boolean(session);
 
-  // Resolve the role only when the authenticated user changes.
-  // Supabase may emit TOKEN_REFRESHED when the tab regains focus. The session
-  // object changes then, but the user does not. Avoid unmounting Quotation by
-  // temporarily switching the app to the "Checking login" screen.
+  // Resolve the role only when the authenticated user changes. This prevents
+  // TOKEN_REFRESHED from unmounting Quotation when the tab regains focus.
   const sessionUserId = session?.user?.id ?? null;
 
   useEffect(() => {
@@ -144,220 +190,133 @@ function App() {
     return () => { active = false; };
   }, [sessionUserId]);
 
-  const allowedForRole = (page) => userRole === "admin" ||
+  const allowedForRole = (page) =>
+    userRole === "admin" ||
     ["home", "dashboard", "production", "dispatch"].includes(page);
 
   useEffect(() => {
     if (!roleLoading && userRole === "employee" && !allowedForRole(currentPage)) {
-      changePage("home");
+      navigatePage("home", { replace: true });
     }
   }, [roleLoading, userRole, currentPage]);
 
-  // SET UP BROWSER HISTORY AFTER LOGIN
+  // Initialize the current route after login and listen to real URL changes.
   useEffect(() => {
     if (!isLoggedIn) {
       historyReadyRef.current = false;
       return;
     }
+    if (roleLoading) return;
 
     if (!historyReadyRef.current) {
       historyReadyRef.current = true;
+      const page = pageFromPath(window.location.pathname);
+      const permittedPage =
+        userRole === "employee" && !allowedForRole(page) ? "home" : page;
 
-      const currentUrl =
-        window.location.pathname +
-        window.location.search +
-        window.location.hash;
-
-      window.history.replaceState({ appScreen: "login" }, "", currentUrl);
-      window.history.pushState({ appScreen: "home" }, "", currentUrl);
-
-      changePage("home");
+      window.history.replaceState(
+        { appRoute: permittedPage },
+        "",
+        pathForPage(permittedPage)
+      );
+      changePage(permittedPage);
     }
 
-    function handlePopState(event) {
-      const screen = event.state?.appScreen;
-      console.log("[APP] popstate:", screen);
+    function handlePopState() {
+      const page = pageFromPath(window.location.pathname);
+      console.log("[APP] browser navigation →", page);
 
-      if (!screen) return;
-
-      if (screen === "overview") {
-        if (currentPageRef.current === "dashboard") {
-          window.dispatchEvent(new Event("app-back-to-overview"));
-        } else {
-          changePage("dashboard");
-        }
+      if (!allowedForRole(page)) {
+        navigatePage("home", { replace: true });
         return;
       }
 
-      if (screen === "home") {
-        changePage("home");
+      // The dashboard has an internal Overview view. Preserve its existing
+      // Back-to-Overview behavior while using a distinct URL for that entry.
+      if (
+        window.location.pathname === "/dashboard/overview" &&
+        currentPageRef.current === "dashboard"
+      ) {
+        window.dispatchEvent(new Event("app-back-to-overview"));
         return;
       }
 
-      if (screen === "dashboard") {
-        changePage("dashboard");
-        return;
-      }
-
-      if (screen === "quotation") {
-        if (!allowedForRole("quotation")) { changePage("home"); return; }
-        changePage("quotation");
-        return;
-      }
-
-      if (screen === "orders") {
-        if (!allowedForRole("orders")) { changePage("home"); return; }
-        changePage("orders");
-        return;
-      }
-
-      if (screen === "production") {
-        changePage("production");
-        return;
-      }
-
-      if (screen === "trading") {
-        if (!allowedForRole("trading")) { changePage("home"); return; }
-        changePage("trading");
-        return;
-      }
-
-      if (screen === "dispatch") {
-        changePage("dispatch");
-        return;
-      }
-
-      if (screen === "login") {
-        console.log("[APP] signing out because Back reached login");
-        supabase.auth.signOut();
-      }
+      changePage(page);
     }
 
     window.addEventListener("popstate", handlePopState);
-
-    return () => {
-      window.removeEventListener("popstate", handlePopState);
-    };
-  }, [isLoggedIn]);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [isLoggedIn, userRole, roleLoading]);
 
   // OPEN EXHIBITION DASHBOARD
   function openDashboard(event) {
     stopDefault(event);
-    console.log("[APP] Dashboard button clicked");
-
     if (currentPageRef.current === "dashboard") return;
 
-    const currentUrl = window.location.href;
-
-    window.history.pushState({ appScreen: "overview" }, "", currentUrl);
-    window.history.pushState({ appScreen: "dashboard" }, "", currentUrl);
-
+    // Keep the dashboard's Overview entry available to its existing handler.
+    window.history.pushState({ appRoute: "dashboard-overview" }, "", "/dashboard/overview");
+    window.history.pushState({ appRoute: "dashboard" }, "", "/dashboard");
     changePage("dashboard");
   }
 
-  // OPEN QUOTATIONS
   function openQuotations(event) {
     stopDefault(event);
-    if (userRole !== "admin") return;
-    console.log("[APP] Quotations button clicked");
-
-    if (currentPageRef.current === "quotation") return;
-
-    window.history.pushState(
-      { appScreen: "quotation" },
-      "",
-      window.location.href
-    );
-
-    changePage("quotation");
+    if (userRole !== "admin" || currentPageRef.current === "quotation") return;
+    navigatePage("quotation");
   }
 
-  // OPEN ONGOING ORDERS FROM THE HOMEPAGE
   function openOrders(event) {
     stopDefault(event);
-    if (userRole !== "admin") return;
-    if (currentPageRef.current === "orders") return;
-    window.history.pushState({ appScreen: "orders" }, "", window.location.href);
-    changePage("orders");
+    if (userRole !== "admin" || currentPageRef.current === "orders") return;
+    navigatePage("orders");
   }
 
-  // OPEN PRODUCTION QUEUE AS A MAIN-LEVEL APP PAGE
   function openProductionQueue(event) {
     stopDefault(event);
-    console.log("[APP] Production Queue button clicked");
-
     if (currentPageRef.current === "production") return;
-
-    window.history.pushState(
-      { appScreen: "production" },
-      "",
-      window.location.href
-    );
-
-    changePage("production");
+    navigatePage("production");
   }
 
-  // OPEN TRADING QUEUE AS A MAIN-LEVEL APP PAGE
   function openTradingQueue(event) {
     stopDefault(event);
-    if (userRole !== "admin") return;
-    console.log("[APP] Trading Queue button clicked");
-
-    if (currentPageRef.current === "trading") return;
-
-    window.history.pushState(
-      { appScreen: "trading" },
-      "",
-      window.location.href
-    );
-
-    changePage("trading");
+    if (userRole !== "admin" || currentPageRef.current === "trading") return;
+    navigatePage("trading");
   }
 
-  // OPEN DISPATCH AS A MAIN-LEVEL APP PAGE
   function openDispatch(event) {
     stopDefault(event);
     if (currentPageRef.current === "dispatch") return;
-    window.history.pushState({ appScreen: "dispatch" }, "", window.location.href);
-    changePage("dispatch");
+    navigatePage("dispatch");
   }
 
-  // RETURN TO HOME FROM QUOTATIONS OR QUEUES
-  function returnHome(event) {
-    stopDefault(event);
-
-    const currentScreen = window.history.state?.appScreen;
-    if (currentScreen === "quotation" || currentScreen === "orders" || currentScreen === "production" || currentScreen === "trading" || currentScreen === "dispatch") {
-      window.history.back();
-    } else {
+  // App-level Back buttons always have a fixed destination: the homepage.
+  function returnHome(eventOrOptions) {
+    if (eventOrOptions?.fromHistory) {
+      // Quotation consumed the browser popstate after the URL had already
+      // returned to the previous app route.
       changePage("home");
+      return;
     }
+    stopDefault(eventOrOptions);
+    navigatePage("home", { replace: true });
   }
 
   // LOGOUT
   async function logout(event) {
     stopDefault(event);
     console.log("[APP] Logout clicked");
-
     const { error } = await supabase.auth.signOut();
-
-    if (error) {
-      alert(error.message);
-    }
+    if (error) alert(error.message);
   }
 
-  // CONFIRM BEFORE CLOSING OR LEAVING WEBSITE
+  // CONFIRM BEFORE CLOSING OR LEAVING WEBSITE (existing behavior retained).
   useEffect(() => {
     function confirmLeaving(event) {
       event.preventDefault();
       event.returnValue = "";
     }
-
     window.addEventListener("beforeunload", confirmLeaving);
-
-    return () => {
-      window.removeEventListener("beforeunload", confirmLeaving);
-    };
+    return () => window.removeEventListener("beforeunload", confirmLeaving);
   }, []);
 
   if (checkingSession || (session && roleLoading)) {
@@ -385,7 +344,7 @@ function App() {
 
   if (currentPage === "quotation" && userRole === "admin") {
     return (
-      <PageErrorBoundary onBack={() => changePage("home")}>
+      <PageErrorBoundary onBack={() => navigatePage("home", { replace: true })}>
         <Quotation onClose={returnHome} userRole={userRole} />
       </PageErrorBoundary>
     );
@@ -393,7 +352,7 @@ function App() {
 
   if (currentPage === "orders" && userRole === "admin") {
     return (
-      <PageErrorBoundary onBack={() => changePage("home")}>
+      <PageErrorBoundary onBack={() => navigatePage("home", { replace: true })}>
         <Quotation initialMode="orders" onClose={returnHome} userRole={userRole} />
       </PageErrorBoundary>
     );
@@ -401,7 +360,7 @@ function App() {
 
   if (currentPage === "production") {
     return (
-      <PageErrorBoundary onBack={() => changePage("home")}>
+      <PageErrorBoundary onBack={() => navigatePage("home", { replace: true })}>
         <Quotation initialMode="production" onClose={returnHome} userRole={userRole} />
       </PageErrorBoundary>
     );
@@ -409,7 +368,7 @@ function App() {
 
   if (currentPage === "trading" && userRole === "admin") {
     return (
-      <PageErrorBoundary onBack={() => changePage("home")}>
+      <PageErrorBoundary onBack={() => navigatePage("home", { replace: true })}>
         <Quotation initialMode="trading" onClose={returnHome} userRole={userRole} />
       </PageErrorBoundary>
     );
@@ -417,14 +376,14 @@ function App() {
 
   if (currentPage === "dispatch") {
     return (
-      <PageErrorBoundary onBack={() => changePage("home")}>
+      <PageErrorBoundary onBack={() => navigatePage("home", { replace: true })}>
         <Quotation initialMode="dispatch" onClose={returnHome} userRole={userRole} />
       </PageErrorBoundary>
     );
   }
 
   return (
-    <PageErrorBoundary onBack={() => changePage("home")}>
+    <PageErrorBoundary onBack={() => navigatePage("home", { replace: true })}>
       <Dashboard userRole={userRole} />
     </PageErrorBoundary>
   );

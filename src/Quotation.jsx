@@ -57,6 +57,15 @@ function printDate(isoDate) {
   return `${d}.${m}.${y}`;
 }
 
+// Today's date in the user's own time zone (toISOString() alone gives the UTC date).
+const todayISO = () => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
+
+// Production / dispatch fields that are changed outside the quotation editor.
+const WORKFLOW_FIELDS = ["unitAllocation", "dueDate", "extraSpecifications", "readyForDispatch", "productionStatus", "dispatchedAt", "dispatchDetails"];
+
 // 123196 -> 1,23,196.00
 const amountText = (value) =>
   new Intl.NumberFormat("en-IN", {
@@ -126,17 +135,15 @@ async function waitForQuotationImages(root) {
   );
 }
 
-// Builds the PDF page by page from an off-screen copy of the quotation, so
-// EVERY A4 page carries the company letterhead at the top and the signatory +
-// registered-office footer at the bottom.
+// Builds the PDF page by page from an off-screen copy of the quotation. Every A4
+// page has the letterhead at the top and the registered-office footer at the bottom.
 //
-//   Bulk:     page 1 is the covering letter. The product table starts on its
-//             own page and continues onto further pages if it is long.
-//   Standard: one flowing letter. Page 1 holds the letter and as many product
-//             rows as fit; any further page repeats the letterhead and signatory.
+//   Standard: one page if everything fits. Otherwise page 1 is the letter only,
+//             and the product table and everything below it move to page 2.
+//   Bulk:     page 1 is the covering letter; the product table and everything
+//             below it always start on page 2.
 //
-// Product rows are never cut in half. The totals rows stay with the table, and
-// the terms move to a new page if they do not fit under it.
+// A table too long for one page continues on the next; rows are never cut in half.
 async function buildQuotationPdf(sheet, isBulk, itemCount) {
   const PAGE_W = 210;
   const PAGE_H = 297;
@@ -158,8 +165,24 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
     const pageHeightPx = probe.getBoundingClientRect().height;
     stage.removeChild(probe);
 
+    // Same A4 size and margins for every page of both workflows. Set inline so the
+    // stylesheets' different paddings cannot move the footer.
+    const setStyles = (el, styles) =>
+      Object.entries(styles).forEach(([name, value]) => el.style.setProperty(name, value, "important"));
+    const plainBox = {
+      "box-sizing": "border-box", width: "210mm", "min-width": "210mm", "max-width": "210mm",
+      margin: "0", border: "0", "border-radius": "0", "box-shadow": "none",
+    };
+    const makeA4 = (el) => setStyles(el, {
+      ...plainBox, "min-height": "297mm", padding: "15mm 17mm 10mm",
+      display: "flex", "flex-direction": "column",
+    });
+
     const host = isBulk ? sheet.cloneNode(false) : stage;
-    if (isBulk) stage.appendChild(host);
+    if (isBulk) {
+      setStyles(host, { ...plainBox, padding: "0" });
+      stage.appendChild(host);
+    }
     const pages = [];
 
     let flat;
@@ -171,6 +194,7 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
 
       // Page 1: the covering letter (already has its own letterhead and signatory).
       const letterPage = letterEl.cloneNode(true);
+      makeA4(letterPage);
       host.appendChild(letterPage);
       pages.push(letterPage);
 
@@ -219,6 +243,7 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
     // Every page = top blocks + table (optional) + signatory/footer.
     const addPage = async (topNodes, { withTable = true } = {}) => {
       const el = makeShell();
+      makeA4(el);
       topNodes.forEach((n) => el.appendChild(n.cloneNode(true)));
 
       let section = null;
@@ -243,10 +268,30 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
       return page;
     };
 
-    // Standard keeps the whole letter on page 1; Bulk starts the table on a fresh page.
-    const canDropTable = preBlocks.length > contTop.length;
-    let current = await addPage(preBlocks);
-    current.first = true;
+    const discard = (page) => {
+      host.removeChild(page.el);
+      pages.splice(pages.indexOf(page.el), 1);
+    };
+
+    // Standard: use a single page only if the whole quotation fits on it.
+    let fitsOnOnePage = false;
+    if (!isBulk) {
+      const single = await addPage(preBlocks);
+      bodyRows.forEach((r) => single.tbody.appendChild(r.cloneNode(true)));
+      afterBlocks.forEach((n) => single.el.insertBefore(n.cloneNode(true), single.signoff));
+      fitsOnOnePage = !overflows(single);
+
+      if (!fitsOnOnePage) {
+        discard(single);
+        // Page 1: letterhead, letter and registered-office footer only.
+        const cover = await addPage(preBlocks, { withTable: false });
+        cover.signoff.querySelector(".ql-signoff")?.remove();
+      }
+    }
+
+    if (!fitsOnOnePage) {
+    // The product table and everything below it start on a fresh page.
+    let current = await addPage(contTop);
 
     for (const row of itemRows) {
       const rowClone = row.cloneNode(true);
@@ -256,15 +301,9 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
       current.tbody.removeChild(rowClone);
 
       if (current.tbody.children.length === 0) {
-        if (current.first && canDropTable) {
-          // Not even one row fits under the letter: the table starts on page 2.
-          current.el.removeChild(current.section);
-          current.tbody = null;
-        } else {
-          // A single row taller than a whole page: keep it (sliced below).
-          current.tbody.appendChild(rowClone);
-          continue;
-        }
+        // A single row taller than a whole page: keep it (sliced below).
+        current.tbody.appendChild(rowClone);
+        continue;
       }
 
       current = await addPage(contTop);
@@ -292,6 +331,7 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
         const extra = await addPage(contTop, { withTable: false });
         afterBlocks.forEach((n) => extra.el.insertBefore(n.cloneNode(true), extra.signoff));
       }
+    }
     }
 
     await waitForQuotationImages(stage);
@@ -344,8 +384,8 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
 /* ------------------------------------------------------------------ */
 
 const DEFAULTS = {
-  salutation: "Dear Madam,",
-  subject: "Quotation for the supply of [Product / Equipment Name]",
+  salutation: "Dear Sir,",
+  subject: "Quotation for the supply of Labglass Products",
   intro:
     "We have pleasure in enclosing herewith our rates wherein we have quoted our competitive rates for the best Quality items taking into consideration the use for which you require these units.\n\nWe hope you will find our rates quote competitive and in line with your requirements and you will place your valuable order with us in the due course.\n\nShould you require any further clarification, please do not hesitate to write to us. We shall send you all particulars immediately on receipt of your letter.",
   closing:
@@ -409,6 +449,13 @@ function AreaField({ value, onChange, placeholder, rows = 3, charsPerLine = 70, 
 /* MAIN COMPONENT                                                      */
 /* ------------------------------------------------------------------ */
 
+// Registered as soon as this file is imported, so it runs before any Back-button
+// listener the main app adds later.
+let quotationBackHandler = null;
+if (typeof window !== "undefined") {
+  window.addEventListener("popstate", (event) => quotationBackHandler?.(event), true);
+}
+
 export default function Quotation({ onClose, initialMode = "home", userRole = "admin" }) {
   const params = new URLSearchParams(window.location.search);
   const visitorIdFromUrl = params.get("visitor_id");
@@ -421,44 +468,134 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
   const navigationSeededRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const previousModeRef = useRef("home");
+
+  // Screens that belong to Quotation Management. Back / Close from any of them
+  // lead to the Quotation Management home, not to the main app home.
+  const MANAGEMENT_MODES = ["all", "bulk", "orders", "allocation", "create", "bulk-create"];
+
+  const historyIndex = () => window.history.state?.quotationIndex ?? 0;
 
   useEffect(() => {
     if (!navigationSeededRef.current) {
-      window.history.pushState(
-        {
-          ...(window.history.state || {}),
-          quotationScreen: true,
-          quotationMode: "home",
-        },
-        "",
-        window.location.href
-      );
+      const base = window.history.state || {};
+      const currentUrl =
+        window.location.pathname +
+        window.location.search +
+        window.location.hash;
+      const startMode = initialMode || "home";
+      const isDirectManagementEntry =
+        !isEmployee && ["all", "bulk", "orders", "allocation"].includes(startMode);
+
+      if (isDirectManagementEntry) {
+        // A direct entry such as Orders gets a real Quotation Management
+        // parent route, followed by the requested management screen.
+        window.history.replaceState(
+          { ...base, quotationScreen: true, quotationMode: "home", quotationIndex: 0 },
+          "",
+          "/quotations"
+        );
+        window.history.pushState(
+          { ...base, quotationScreen: true, quotationMode: startMode, quotationIndex: 1 },
+          "",
+          currentUrl
+        );
+      } else {
+        // The app route itself represents the initial quotation/queue screen.
+        // Replace it rather than creating a duplicate entry at the same URL.
+        window.history.replaceState(
+          { ...base, quotationScreen: true, quotationMode: startMode, quotationIndex: 0 },
+          "",
+          currentUrl
+        );
+      }
+
       navigationSeededRef.current = true;
     }
 
     const handlePopState = (event) => {
-      if (event.state?.quotationScreen) {
-        setMode(event.state.quotationMode || "home");
-      } else {
-        onCloseRef.current?.();
+      const current = modeRef.current;
+      const quotationEntry = Boolean(event.state?.quotationScreen);
+
+      // Keep the main app's own Back handling out while we are in this module.
+      event.stopImmediatePropagation();
+
+      // Any management screen: Back goes to Quotation Management.
+      if (MANAGEMENT_MODES.includes(current)) {
+        const state = {
+          ...(event.state || {}),
+          quotationScreen: true,
+          quotationMode: "home",
+          quotationIndex: event.state?.quotationIndex ?? 0,
+        };
+        window.history[quotationEntry ? "replaceState" : "pushState"](state, "", window.location.href);
+        modeRef.current = "home";
+        setMode("home");
+        return;
       }
+
+      // Already on Quotation Management: skip older quotation entries and leave.
+      if (current === "home" && quotationEntry) {
+        window.history.back();
+        return;
+      }
+
+      // Production / dispatch / trading queues.
+      if (quotationEntry) {
+        setMode(event.state.quotationMode || "home");
+        return;
+      }
+
+      onCloseRef.current?.({ fromHistory: true });
     };
 
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
+    quotationBackHandler = handlePopState;
+    return () => {
+      if (quotationBackHandler === handlePopState) quotationBackHandler = null;
+    };
   }, []);
 
-  function navigateQuotationMode(nextMode) {
-    window.history.pushState(
-      {
-        ...(window.history.state || {}),
-        quotationScreen: true,
-        quotationMode: nextMode,
-      },
-      "",
-      window.location.href
-    );
+  function navigateQuotationMode(nextMode, { replace = false } = {}) {
+    const index = historyIndex();
+    const state = {
+      ...(window.history.state || {}),
+      quotationScreen: true,
+      quotationMode: nextMode,
+      quotationIndex: replace ? index : index + 1,
+    };
+    if (replace) {
+      window.history.replaceState(state, "", window.location.href);
+    } else {
+      previousModeRef.current = modeRef.current;
+      window.history.pushState(state, "", window.location.href);
+    }
     setMode(nextMode);
+  }
+
+  // On-screen Back button. It switches screens directly (it does not rely on
+  // browser history), always to the screen one level up inside Quotation
+  // Management:
+  //   Create / Edit      -> the list it was opened from (or Quotation Home)
+  //   Create Bulk        -> Bulk Quotations
+  //   All / Bulk / Orders / Unit Allocation -> Quotation Home
+  // Only the production / dispatch / trading queues (opened from the main
+  // home) and the employee workspace leave the module.
+  function goBack() {
+    if (isEmployee || !MANAGEMENT_MODES.includes(mode)) {
+      onCloseRef.current?.();
+      return;
+    }
+
+    let target = "home";
+    if (mode === "create") {
+      const from = previousModeRef.current;
+      target = ["all", "bulk", "orders"].includes(from) ? from : "home";
+    } else if (mode === "bulk-create") {
+      target = "bulk";
+    }
+    navigateQuotationMode(target, { replace: true });
   }
 
   // CRM visitors for the customer dropdown
@@ -500,7 +637,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
 
   // Letter
   const [quotationDate, setQuotationDate] = useState(
-    new Date().toISOString().slice(0, 10)
+    todayISO()
   );
   const [customer, setCustomer] = useState(emptyCustomer);
   const [salutation, setSalutation] = useState(DEFAULTS.salutation);
@@ -556,7 +693,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
     setSequence(draft.sequence || 1);
     setReference(draft.reference || "");
     setReferenceEdited(Boolean(draft.referenceEdited));
-    setQuotationDate(draft.quotationDate || new Date().toISOString().slice(0, 10));
+    setQuotationDate(draft.quotationDate || todayISO());
     setCustomer(draft.customer || emptyCustomer);
     setSelectedVisitorId(draft.selectedVisitorId || "");
     setSalutation(draft.salutation || DEFAULTS.salutation);
@@ -597,7 +734,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
 
   // Print a saved quotation after its data has been loaded into the letter page.
   useEffect(() => {
-    if (!printAfterLoad || mode !== "create") return;
+    if (!printAfterLoad || (mode !== "create" && mode !== "bulk-create")) return;
 
     const timer = window.setTimeout(() => {
       window.print();
@@ -648,7 +785,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
       return;
     }
 
-    const visitor = visitors.find((item) => item.id === id);
+    const visitor = visitors.find((item) => String(item.id) === String(id));
     if (visitor) fillCustomerFromVisitor(visitor);
   }
 
@@ -656,9 +793,10 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
     setCustomer((current) => ({ ...current, [field]: value }));
   }
 
-  // Load the Orders Placed screen when opened directly from the homepage.
+  // Load list screens when they are opened directly from the homepage.
   useEffect(() => {
-    if (initialMode === "orders") loadQuotations();
+    if (["all", "bulk", "orders"].includes(initialMode)) loadQuotations();
+    if (initialMode === "allocation") loadAllocationQuotations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialMode]);
 
@@ -670,7 +808,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
       const list = await loadVisitors();
       await startNewQuotation();
 
-      const visitor = list.find((item) => item.id === visitorIdFromUrl);
+      const visitor = list.find((item) => String(item.id) === String(visitorIdFromUrl));
       if (visitor) fillCustomerFromVisitor(visitor);
     }
 
@@ -681,17 +819,27 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
   /* ---------------- New quotation ---------------- */
 
   async function nextSequence() {
-    const { count, error } = await supabase
+    const { data, error } = await supabase
       .from("quotations")
-      .select("id", { count: "exact", head: true });
+      .select("quotation_number")
+      .order("created_at", { ascending: false })
+      .limit(1000);
 
-    return error ? 1 : (count || 0) + 1;
+    if (error) {
+      setSaveMessage(`Could not read the last quotation number: ${error.message}. Check the Ref. No. before saving.`);
+      return 1;
+    }
+
+    return (data || []).reduce((highest, row) => {
+      const match = /\/(\d+)\s*$/.exec(row.quotation_number || "");
+      return match ? Math.max(highest, Number(match[1])) : highest;
+    }, 0) + 1;
   }
 
   async function startNewQuotation(nextMode = "create") {
     setFy(financialYear());
     setReferenceEdited(false);
-    setQuotationDate(new Date().toISOString().slice(0, 10));
+    setQuotationDate(todayISO());
     setCustomer(emptyCustomer);
     setSelectedVisitorId("");
     setSalutation(DEFAULTS.salutation);
@@ -775,6 +923,10 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
 
   async function openUnitAllocation() {
     navigateQuotationMode("allocation");
+    await loadAllocationQuotations();
+  }
+
+  async function loadAllocationQuotations() {
     setAllocationLoading(true);
     const { data, error } = await supabase
       .from("quotations")
@@ -795,9 +947,17 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
     navigateQuotationMode("production");
   }
 
-  async function saveAllocationItemField(quotation, itemId, itemIndex, field, value) {
-    const allowedFields = ["unitAllocation", "dueDate", "extraSpecifications", "readyForDispatch", "productionStatus", "dispatchedAt", "dispatchDetails"];
-    if (!allowedFields.includes(field)) return;
+  // Run item saves one after another so a quick second edit cannot overwrite the first.
+  const saveQueueRef = useRef(Promise.resolve());
+
+  function saveAllocationItemField(...args) {
+    const next = saveQueueRef.current.then(() => writeAllocationItemField(...args));
+    saveQueueRef.current = next.catch(() => {});
+    return next;
+  }
+
+  async function writeAllocationItemField(quotation, itemId, itemIndex, field, value) {
+    if (!WORKFLOW_FIELDS.includes(field)) return;
 
     // Employees update only their permitted manufacturing workflow fields in
     // employee_jobs. They never read or write quotation records.
@@ -832,11 +992,24 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
       return true;
     }
 
-    // Read the latest in-memory quotation so edits to different fields do not
-    // overwrite one another when autosaves happen close together.
-    const latestQuotation =
-      allocationQuotations.find((q) => q.id === quotation.id) || quotation;
-    const currentData = latestQuotation.quotation_data || {};
+    const savingKey = `${quotation.id}:${itemId || `legacy-${itemIndex}`}`;
+    setAllocationSavingId(savingKey);
+
+    const fail = (message) => {
+      setAllocationSavingId("");
+      alert("Could not save item details: " + message);
+      return false;
+    };
+
+    // Always start from the database copy, not from what this screen loaded earlier.
+    const { data: latest, error: readError } = await supabase
+      .from("quotations")
+      .select("quotation_data")
+      .eq("id", quotation.id)
+      .single();
+    if (readError || !latest) return fail(readError?.message || "Quotation not found.");
+
+    const currentData = latest.quotation_data || {};
     const currentItems = Array.isArray(currentData.items) ? currentData.items : [];
     const updatedItems = currentItems.map((item, index) =>
       (itemId ? item.id === itemId : index === itemIndex)
@@ -844,37 +1017,23 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
         : item
     );
     const updatedQuotationData = { ...currentData, items: updatedItems };
-    const savingKey = `${quotation.id}:${itemId || `legacy-${itemIndex}`}`;
-    setAllocationSavingId(savingKey);
 
-    // Optimistically update the page so the latest value is available to the
-    // next field save immediately.
+    const { data: saved, error } = await supabase
+      .from("quotations")
+      .update({ quotation_data: updatedQuotationData })
+      .eq("id", quotation.id)
+      .select("id");
+
+    if (error || !saved?.length) {
+      return fail(error?.message || "The database did not accept the change (check update permission).");
+    }
+
     setAllocationQuotations((current) =>
       current.map((q) => q.id === quotation.id
         ? { ...q, quotation_data: updatedQuotationData }
         : q)
     );
-
-    const { error } = await supabase
-      .from("quotations")
-      .update({ quotation_data: updatedQuotationData })
-      .eq("id", quotation.id);
-
     setAllocationSavingId("");
-    if (error) {
-      alert("Could not save item details: " + error.message);
-      const { data } = await supabase
-        .from("quotations")
-        .select("id, quotation_number, iso_number, company, customer_name, quotation_date, created_at, quotation_data")
-        .eq("id", quotation.id)
-        .single();
-      if (data) {
-        setAllocationQuotations((current) =>
-          current.map((q) => q.id === quotation.id ? data : q)
-        );
-      }
-      return false;
-    }
     return true;
   }
 
@@ -898,6 +1057,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
         data = (result.data || []).map((row) => ({
           id: row.id,
           iso_number: row.iso_number,
+          created_at: row.created_at,
           quotation_data: { items: [{
             id: row.id, description: row.product, quantity: row.quantity, unit: row.unit,
             unitAllocation: row.unit_allocation, dueDate: row.due_date,
@@ -1023,7 +1183,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
     setSequence(data.sequence || 1);
     setReference(q.quotation_number || "");
     setReferenceEdited(true);
-    setQuotationDate(q.quotation_date || data.quotationDate || new Date().toISOString().slice(0, 10));
+    setQuotationDate(q.quotation_date || data.quotationDate || todayISO());
     setCustomer(data.customer || emptyCustomer);
     setSelectedVisitorId(data.selectedVisitorId || "");
     setSalutation(data.salutation ?? DEFAULTS.salutation);
@@ -1129,6 +1289,43 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
     }
   }
 
+  /* ---------------- Save an edited quotation as a new one ---------------- */
+
+  const [saveAsNewPending, setSaveAsNewPending] = useState(false);
+
+  async function saveAsNewQuotation() {
+    if (!customer.company.trim() || !items.some((item) => item.description.trim())) {
+      setSaveMessage("Please enter the customer company name and at least one product description.");
+      return;
+    }
+
+    setSaving(true);
+    const newFy = financialYear();
+    const newSequence = await nextSequence();
+
+    // The original stays as it is. The copy starts with no production or dispatch progress.
+    setItems(items.map((item) => {
+      const copy = { ...item, id: makeId() };
+      WORKFLOW_FIELDS.forEach((field) => delete copy[field]);
+      return copy;
+    }));
+    setEditingQuotationId(null);
+    setFy(newFy);
+    setSequence(newSequence);
+    setReferenceEdited(false);
+    setReference(makeReference(customer.company, newFy, newSequence));
+    setQuotationDate(todayISO());
+    setSaveAsNewPending(true);
+  }
+
+  // Save once the new number and date are on the letter, so the PDF shows them.
+  useEffect(() => {
+    if (!saveAsNewPending) return;
+    setSaveAsNewPending(false);
+    saveQuotation();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveAsNewPending]);
+
   /* ---------------- Create immutable PDF quotation ---------------- */
 
   async function saveQuotation() {
@@ -1143,6 +1340,29 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
     if (!quotationSheetRef.current) {
       setSaveMessage("Could not find the quotation page to generate the PDF.");
       return;
+    }
+
+    if (!editingQuotationId) {
+      const { data: clash, error: clashError } = await supabase
+        .from("quotations")
+        .select("id")
+        .eq("quotation_number", reference)
+        .limit(1);
+      if (clashError) {
+        setSaving(false);
+        setSaveMessage(clashError.message);
+        return;
+      }
+      if (clash?.length) {
+        setSaving(false);
+        if (referenceEdited) {
+          setSaveMessage(`${reference} is already used. Change the Ref. No. and save again.`);
+        } else {
+          setSequence(await nextSequence());
+          setSaveMessage(`${reference} was already used, so the number has been updated. Check it and save again.`);
+        }
+        return;
+      }
     }
 
     setSaving(true);
@@ -1193,10 +1413,29 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
       let databaseError;
       let oldPdfPath = null;
       if (editingQuotationId) {
-        const existing = quotations.find((q) => q.id === editingQuotationId);
+        const { data: existing, error: readError } = await supabase
+          .from("quotations")
+          .select("pdf_path, quotation_data")
+          .eq("id", editingQuotationId)
+          .single();
+        if (readError) throw readError;
         oldPdfPath = existing?.pdf_path || null;
-        const { error } = await supabase.from("quotations").update(record).eq("id", editingQuotationId);
-        databaseError = error;
+
+        // Keep allocation / production / dispatch progress made since the editor was opened.
+        const savedItems = existing?.quotation_data?.items || [];
+        quotationData.items = items.map((item) => {
+          const saved = savedItems.find((old) => old.id === item.id);
+          if (!saved) return item;
+          const merged = { ...item };
+          WORKFLOW_FIELDS.forEach((field) => {
+            if (field in saved) merged[field] = saved[field];
+          });
+          return merged;
+        });
+
+        const { data: updated, error } = await supabase.from("quotations")
+          .update(record).eq("id", editingQuotationId).select("id");
+        databaseError = error || (updated?.length ? null : new Error("The quotation was not updated (it may have been deleted, or you lack update permission)."));
       } else {
         const { error } = await supabase.from("quotations").insert({ ...record, is_sent: false, is_ordered: false });
         databaseError = error;
@@ -1227,14 +1466,23 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
   }
 
   async function openQuotationPdf(pdfPath) {
+    // Open the tab first: browsers block pop-ups opened after an await.
+    const pdfWindow = window.open("", "_blank");
+    if (!pdfWindow) {
+      alert("Please allow pop-ups to open the PDF.");
+      return;
+    }
+    pdfWindow.opener = null;
+
     const { data, error } = await supabase.storage
       .from("quotation-pdfs")
       .createSignedUrl(pdfPath, 60 * 5);
     if (error) {
-      setQuotationError(error.message);
+      pdfWindow.close();
+      alert("Could not open the PDF: " + error.message);
       return;
     }
-    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+    pdfWindow.location.href = data.signedUrl;
   }
 
   async function markQuotationSent(quotationId) {
@@ -1292,8 +1540,16 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
     Boolean(q.quotation_data?.isBulk) ||
     (Array.isArray(q.quotation_data?.items) && q.quotation_data.items.length > 1);
 
+  const isFullyDispatched = (q) => {
+    const allocated = (q.quotation_data?.items || []).filter((item) =>
+      ["manufacturing", "trading"].includes(String(item.unitAllocation || "").trim().toLowerCase())
+    );
+    return allocated.length > 0 && allocated.every((item) => Boolean(item.dispatchedAt));
+  };
+  const ongoingOrders = quotations.filter((q) => q.is_ordered && !isFullyDispatched(q));
+
   const visibleQuotations =
-    mode === "orders" ? quotations.filter((q) => q.is_ordered)
+    mode === "orders" ? ongoingOrders
     : mode === "bulk" ? quotations.filter(isBulkQuotation)
     : quotations;
 
@@ -1354,8 +1610,8 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
 
             <button type="button" className="quotation-management-card" onClick={openOrders}>
               <span className="quotation-management-icon">✓</span>
-              <strong>Orders Placed</strong>
-              <span>View quotations that customers have confirmed as orders.</span>
+              <strong>Order Details</strong>
+              <span>View confirmed orders and all products and item information.</span>
             </button>
 
             <button type="button" className="quotation-management-card" onClick={openUnitAllocation}>
@@ -1413,7 +1669,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
             <span>Production Queue</span>
           </div>
           <div className="quotation-toolbar-actions">
-            <button type="button" className="quotation-secondary-button" onClick={() => window.history.back()}>
+            <button type="button" className="quotation-secondary-button" onClick={goBack}>
               Back
             </button>
             <button type="button" className="quotation-secondary-button" onClick={onClose}>
@@ -1426,6 +1682,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           <div className="production-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "end", gap: 16, flexWrap: "wrap" }}>
             <div>
               <h1 style={{ marginBottom: 6 }}>Production Queue</h1>
+              {quotationError && <p role="alert">{quotationError}</p>}
               
             </div>
             <div style={{ background: "#eaf3f9", border: "1px solid #c8deed", borderRadius: 10, padding: "12px 18px", minWidth: 130 }}>
@@ -1468,7 +1725,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
                   {filteredProductionRows.map((item) => {
                     const quotation = allocationQuotations.find((q) => q.id === item.quotationId);
                     const status = item.productionStatus || "Work in Progress";
-                    const saving = allocationSavingId === `${item.quotationId}:${item.id || "legacy"}`;
+                    const saving = allocationSavingId === (isEmployee ? String(item.quotationId) : `${item.quotationId}:${item.id || `legacy-${item.sourceIndex}`}`);
                     return (
                       <tr key={item.productionKey}>
                         <td><strong>{item.isoNumber}</strong></td>
@@ -1523,66 +1780,441 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
   /* ================================================================ */
 
   if (mode === "dispatch") {
-    const allDispatchRows = allocationQuotations.flatMap((quotation) => {
+    // Build one dispatch order per quotation (or per ISO job for employees).
+    // Keep every allocated order visible in Dispatch until it is fully
+    // dispatched. Incomplete orders remain here with an explicit warning.
+    const dispatchGroups = new Map();
+    allocationQuotations.forEach((quotation) => {
       const items = Array.isArray(quotation.quotation_data?.items)
         ? quotation.quotation_data.items
         : [];
-      return items
-        .map((item, index) => ({ ...item, sourceIndex: index }))
-        .filter((item) => item.readyForDispatch === true)
-        .map((item) => ({
+      items.forEach((item, index) => {
+        const isoNumber = quotation.iso_number || "Not assigned";
+        // Employee jobs without an ISO number are not merged together.
+        const groupKey = isEmployee && quotation.iso_number ? `iso:${isoNumber}` : `quotation:${quotation.id}`;
+        if (!dispatchGroups.has(groupKey)) {
+          dispatchGroups.set(groupKey, {
+            dispatchKey: groupKey,
+            quotationId: quotation.id,
+            isoNumber,
+            quotationNumber: quotation.quotation_number || "—",
+            items: [],
+          });
+        }
+        dispatchGroups.get(groupKey).items.push({
           ...item,
-          dispatchKey: `${quotation.id}:${item.id || item.sourceIndex}`,
-          quotationId: quotation.id,
-          isoNumber: quotation.iso_number || "Not assigned",
-        }));
+          sourceIndex: index,
+          sourceQuotation: quotation,
+          itemKey: `${quotation.id}:${item.id || index}`,
+        });
+      });
     });
-    const dispatchRows = allDispatchRows.filter((item) => !item.dispatchedAt);
-    const dispatchedRows = allDispatchRows
-      .filter((item) => Boolean(item.dispatchedAt))
-      .sort((a, b) => String(b.dispatchedAt).localeCompare(String(a.dispatchedAt)));
-    const filterRows = (rows) => rows.filter((item) => {
+
+    const isAllocated = (item) =>
+      ["manufacturing", "trading"].includes(String(item.unitAllocation || "").trim().toLowerCase());
+    const isDispatched = (order) =>
+      order.items.filter(isAllocated).every((item) => Boolean(item.dispatchedAt));
+    const isComplete = (order) =>
+      order.items.every((item) => isAllocated(item) && item.readyForDispatch === true);
+
+    // Orders with nothing allocated yet are not part of dispatch.
+    const allDispatchOrders = Array.from(dispatchGroups.values()).filter(
+      (order) => order.items.some(isAllocated)
+    );
+    // Employee jobs are separate rows (loaded newest first): put them back oldest first.
+    if (isEmployee) {
+      allDispatchOrders.forEach((order) => order.items.sort((a, b) =>
+        String(a.sourceQuotation.created_at || "").localeCompare(String(b.sourceQuotation.created_at || ""))
+      ));
+    }
+    const dispatchOrders = allDispatchOrders.filter((order) =>
+      !isDispatched(order) && order.items.some((item) => item.readyForDispatch === true)
+    );
+    const dispatchedOrders = allDispatchOrders
+      .filter(isDispatched)
+      .sort((a, b) => {
+        const aDate = a.items.map((item) => item.dispatchedAt || "").sort().at(-1) || "";
+        const bDate = b.items.map((item) => item.dispatchedAt || "").sort().at(-1) || "";
+        return bDate.localeCompare(aDate);
+      });
+
+    const orderMatchesSearch = (order) => {
       const term = allocationSearch.trim().toLowerCase();
       return !term ||
-        String(item.description || "").toLowerCase().includes(term) ||
-        String(item.isoNumber || "").toLowerCase().includes(term);
-    });
-    const filteredDispatchRows = filterRows(dispatchRows);
-    const filteredDispatchedRows = filterRows(dispatchedRows);
+        String(order.isoNumber || "").toLowerCase().includes(term) ||
+        order.items.some((item) => String(item.description || "").toLowerCase().includes(term));
+    };
+    const filteredDispatchOrders = dispatchOrders.filter(orderMatchesSearch);
+    const filteredDispatchedOrders = dispatchedOrders.filter(orderMatchesSearch);
     const todayLocal = () => {
       const now = new Date();
       const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
       return local.toISOString().slice(0, 10);
     };
-    const updateDispatchDraft = (item, field, value) => {
+    const getOrderDetails = (order) =>
+      dispatchDrafts[order.dispatchKey] ||
+      order.items.find((item) => item.dispatchDetails && Object.values(item.dispatchDetails).some(Boolean))?.dispatchDetails ||
+      {};
+    const updateOrderDraft = (order, field, value) => {
       setDispatchDrafts((current) => ({
         ...current,
-        [item.dispatchKey]: {
-          ...(current[item.dispatchKey] || item.dispatchDetails || {}),
+        [order.dispatchKey]: {
+          ...getOrderDetails(order),
           [field]: value,
         },
       }));
     };
 
-    const saveDispatchDetails = async (item) => {
-      const quotation = allocationQuotations.find((q) => q.id === item.quotationId);
-      if (!quotation) return;
-      const details = dispatchDrafts[item.dispatchKey] || item.dispatchDetails || {};
-      const saved = await saveAllocationItemField(quotation, item.id, item.sourceIndex, "dispatchDetails", details);
-      if (saved) setExpandedDispatchKey("");
+    const orderIsFullyReady = (order) =>
+      Array.isArray(order?.items) && order.items.length > 0 && isComplete(order);
+
+    const sendDispatchItemBack = async (item) => {
+      if (!item || item.dispatchedAt || !item.sourceQuotation?.id) return;
+
+      const allocation = String(item.unitAllocation || "").trim().toLowerCase();
+      const allocationName = allocation === "trading" ? "Trading Queue" : "Production Queue";
+      if (!window.confirm(`Send this item back to ${allocationName}? The order will be marked incomplete until this item is ready again.`)) return;
+
+      const quotationId = item.sourceQuotation.id;
+      const savingKey = String(quotationId);
+      setAllocationSavingId(savingKey);
+
+      try {
+        // Always edit the latest database version, and identify the original
+        // quotation item by its stable ID (using its original array index only
+        // as a fallback for legacy items without IDs).
+        const { data: latest, error: readError } = await supabase
+          .from("quotations")
+          .select("id, quotation_number, iso_number, company, customer_name, quotation_date, created_at, quotation_data")
+          .eq("id", quotationId)
+          .single();
+
+        if (readError || !latest) {
+          throw new Error(readError?.message || "Could not load the latest order.");
+        }
+
+        const currentData = latest.quotation_data || {};
+        const currentItems = Array.isArray(currentData.items) ? currentData.items : [];
+        let targetIndex = -1;
+
+        if (item.id !== undefined && item.id !== null && item.id !== "") {
+          targetIndex = currentItems.findIndex((currentItem) =>
+            String(currentItem.id) === String(item.id)
+          );
+        }
+        if (targetIndex < 0 && Number.isInteger(item.sourceIndex) && item.sourceIndex >= 0) {
+          const indexedItem = currentItems[item.sourceIndex];
+          if (indexedItem && (!item.id || !indexedItem.id || String(indexedItem.id) === String(item.id))) {
+            targetIndex = item.sourceIndex;
+          }
+        }
+
+        if (targetIndex < 0) {
+          throw new Error("Could not match this item to the latest quotation. Refresh Dispatch and try again.");
+        }
+
+        const targetItem = currentItems[targetIndex];
+        const latestAllocation = String(targetItem.unitAllocation || "").trim().toLowerCase();
+        if (!["manufacturing", "trading"].includes(latestAllocation)) {
+          throw new Error("This item no longer has a Manufacturing or Trading allocation.");
+        }
+
+        const updatedItems = currentItems.map((currentItem, index) => index === targetIndex
+          ? { ...currentItem, readyForDispatch: false, dispatchedAt: null }
+          : currentItem
+        );
+        const updatedQuotationData = { ...currentData, items: updatedItems };
+
+        // Select the updated row back from Supabase. This confirms that the
+        // write succeeded before changing the visible Dispatch / Queue state.
+        const { data: saved, error: updateError } = await supabase
+          .from("quotations")
+          .update({ quotation_data: updatedQuotationData })
+          .eq("id", quotationId)
+          .select("id, quotation_number, iso_number, company, customer_name, quotation_date, created_at, quotation_data")
+          .single();
+
+        if (updateError || !saved) {
+          throw new Error(updateError?.message || "Supabase did not return the updated order.");
+        }
+
+        setAllocationQuotations((current) => current.map((quotation) =>
+          quotation.id === quotationId ? saved : quotation
+        ));
+      } catch (error) {
+        alert("Could not send the item back: " + (error?.message || "Please try again."));
+      } finally {
+        setAllocationSavingId("");
+      }
     };
 
-    const markAsDispatched = (item) => {
-      const quotation = allocationQuotations.find((q) => q.id === item.quotationId);
-      const details = dispatchDrafts[item.dispatchKey] || item.dispatchDetails || {};
-      if (!details.dispatchDate) {
-        alert("Please enter the dispatch date in Dispatch Details before marking this item as dispatched.");
-        setExpandedDispatchKey(item.dispatchKey);
+    const saveDispatchOrder = async (order, markDispatched = false) => {
+      const details = getOrderDetails(order);
+      let latestAdminQuotation = null;
+
+      // Admin dispatch must validate against the latest database record, not
+      // potentially stale React state (for example, after a queue update).
+      if (markDispatched && !isEmployee) {
+        const { data, error } = await supabase
+          .from("quotations")
+          .select("id, quotation_data, quotation_number, iso_number")
+          .eq("id", order.quotationId)
+          .single();
+
+        if (error || !data) {
+          alert("Could not verify the latest order status. Please refresh and try again.");
+          return;
+        }
+
+        latestAdminQuotation = data;
+        const latestItems = Array.isArray(data.quotation_data?.items)
+          ? data.quotation_data.items
+          : [];
+        const allAllocatedItemsReady = latestItems.length > 0 &&
+          latestItems.every((item) => isAllocated(item) && item.readyForDispatch === true);
+
+        if (!allAllocatedItemsReady) {
+          alert("Order incomplete: every item must be allocated and marked Ready for Dispatch before the order can be dispatched.");
+          setAllocationQuotations((current) => current.map((q) =>
+            q.id === data.id ? { ...q, ...data } : q
+          ));
+          return;
+        }
+      }
+
+      if (markDispatched && !orderIsFullyReady(order)) {
+        alert("This order cannot be dispatched until every item is allocated and marked Ready for Dispatch.");
         return;
       }
-      if (quotation && window.confirm(`Mark ${item.isoNumber} — ${item.description || "item"} as dispatched?`)) {
-        saveAllocationItemField(quotation, item.id, item.sourceIndex, "dispatchedAt", details.dispatchDate);
+      if (markDispatched && !details.dispatchDate) {
+        alert("Please enter the dispatch date in Dispatch Details before dispatching this order.");
+        setExpandedDispatchKey(order.dispatchKey);
+        return;
       }
+
+      const savingKey = isEmployee ? order.dispatchKey : String(order.quotationId);
+
+      // Admin dispatch is finalized by a Supabase RPC that locks the quotation,
+      // validates every Manufacturing and Trading item, and updates the complete
+      // order atomically. The client-side check above is only an early warning.
+      if (markDispatched && !isEmployee) {
+        setAllocationSavingId(savingKey);
+        const { error } = await supabase.rpc("dispatch_quotation_if_ready", {
+          p_quotation_id: order.quotationId,
+          p_dispatch_date: details.dispatchDate,
+          p_dispatch_details: details,
+        });
+        setAllocationSavingId("");
+
+        if (error) {
+          const message = String(error.message || "");
+          if (message.toLowerCase().includes("order incomplete")) {
+            alert("Order incomplete: every item must be allocated and marked Ready for Dispatch.");
+          } else {
+            alert("Could not dispatch order: " + (message || "Please try again."));
+          }
+          const { data } = await supabase.from("quotations")
+            .select("id, quotation_number, iso_number, company, customer_name, quotation_date, created_at, quotation_data")
+            .eq("id", order.quotationId).single();
+          if (data) setAllocationQuotations((current) => current.map((q) => q.id === data.id ? data : q));
+          return;
+        }
+
+        const { data: refreshed, error: refreshError } = await supabase.from("quotations")
+          .select("id, quotation_number, iso_number, company, customer_name, quotation_date, created_at, quotation_data")
+          .eq("id", order.quotationId).single();
+        if (!refreshError && refreshed) {
+          setAllocationQuotations((current) => current.map((q) => q.id === refreshed.id ? refreshed : q));
+        }
+        setExpandedDispatchKey("");
+        setDispatchView("dispatched");
+        setDispatchDrafts((current) => ({ ...current, [order.dispatchKey]: details }));
+        return;
+      }
+
+      setAllocationSavingId(savingKey);
+      let saved = true;
+
+      if (isEmployee) {
+        // Employee jobs are stored one row per job, so update every row in this
+        // ISO order. The date and dispatch details are shared across the consignment.
+        for (const item of order.items) {
+          const rowQuotation = item.sourceQuotation;
+          const detailsSaved = await saveAllocationItemField(
+            rowQuotation, item.id, item.sourceIndex, "dispatchDetails", details
+          );
+          if (detailsSaved === false) { saved = false; break; }
+          if (markDispatched) {
+            const dateSaved = await saveAllocationItemField(
+              rowQuotation, item.id, item.sourceIndex, "dispatchedAt", details.dispatchDate
+            );
+            if (dateSaved === false) { saved = false; break; }
+          }
+        }
+      } else {
+        const quotation = latestAdminQuotation || allocationQuotations.find((q) => q.id === order.quotationId);
+        if (!quotation) {
+          saved = false;
+        } else {
+          const currentData = quotation.quotation_data || {};
+          const currentItems = Array.isArray(currentData.items) ? currentData.items : [];
+          const orderIndexes = new Set(
+            markDispatched && latestAdminQuotation
+              ? currentItems.flatMap((item, index) =>
+                  ["manufacturing", "trading"].includes(String(item.unitAllocation || "").trim().toLowerCase())
+                    ? [index]
+                    : []
+                )
+              : order.items.map((item) => item.sourceIndex)
+          );
+          const updatedItems = currentItems.map((item, index) => orderIndexes.has(index)
+            ? {
+                ...item,
+                dispatchDetails: details,
+                ...(markDispatched ? { dispatchedAt: details.dispatchDate } : {}),
+              }
+            : item
+          );
+          const updatedQuotationData = { ...currentData, items: updatedItems };
+          setAllocationQuotations((current) => current.map((q) =>
+            q.id === quotation.id ? { ...q, quotation_data: updatedQuotationData } : q
+          ));
+          const { error } = await supabase.from("quotations")
+            .update({ quotation_data: updatedQuotationData })
+            .eq("id", quotation.id);
+          if (error) {
+            saved = false;
+            alert("Could not save dispatch order: " + error.message);
+            const { data } = await supabase.from("quotations")
+              .select("id, quotation_number, iso_number, company, customer_name, quotation_date, created_at, quotation_data")
+              .eq("id", quotation.id).single();
+            if (data) setAllocationQuotations((current) => current.map((q) => q.id === quotation.id ? data : q));
+          }
+        }
+      }
+
+      setAllocationSavingId("");
+      if (saved) {
+        setExpandedDispatchKey("");
+        if (markDispatched) {
+          setDispatchView("dispatched");
+          setDispatchDrafts((current) => ({ ...current, [order.dispatchKey]: details }));
+        }
+      }
+    };
+
+    const returnFromDispatched = async (order) => {
+      if (!window.confirm(`Return order ${order.isoNumber} from Dispatched to Orders in Dispatch?`)) return;
+      const savingKey = isEmployee ? order.dispatchKey : String(order.quotationId);
+
+      if (isEmployee) {
+        for (const item of order.items) {
+          const done = await saveAllocationItemField(item.sourceQuotation, item.id, item.sourceIndex, "dispatchedAt", null);
+          if (done === false) return;
+        }
+      } else {
+        setAllocationSavingId(savingKey);
+        const { data: latest, error: readError } = await supabase.from("quotations")
+          .select("quotation_data").eq("id", order.quotationId).single();
+        let message = readError?.message || (latest ? "" : "Order not found.");
+
+        if (!message) {
+          const quotationData = {
+            ...latest.quotation_data,
+            items: (latest.quotation_data?.items || []).map((item) => ({ ...item, dispatchedAt: null })),
+          };
+          const { data: saved, error } = await supabase.from("quotations")
+            .update({ quotation_data: quotationData }).eq("id", order.quotationId).select("id");
+          message = error?.message || (saved?.length ? "" : "The database did not accept the change.");
+          if (!message) {
+            setAllocationQuotations((current) => current.map((q) =>
+              q.id === order.quotationId ? { ...q, quotation_data: quotationData } : q
+            ));
+          }
+        }
+
+        setAllocationSavingId("");
+        if (message) {
+          alert("Could not return the order: " + message);
+          return;
+        }
+      }
+
+      setExpandedDispatchKey("");
+      setDispatchView("ready");
+    };
+
+    const markOrderAsDispatched = (order) => {
+      if (!orderIsFullyReady(order)) {
+        alert("This order cannot be dispatched until every item is allocated and marked Ready for Dispatch.");
+        return;
+      }
+      const details = getOrderDetails(order);
+      if (!details.dispatchDate) {
+        alert("Please enter the dispatch date in Dispatch Details before dispatching this order.");
+        setExpandedDispatchKey(order.dispatchKey);
+        return;
+      }
+      const itemCount = order.items.length;
+      if (window.confirm(`Dispatch the complete order ${order.isoNumber} containing ${itemCount} item${itemCount === 1 ? "" : "s"} as one consignment?`)) {
+        saveDispatchOrder(order, true);
+      }
+    };
+
+    const renderOrderCard = (order, dispatched = false) => {
+      const details = getOrderDetails(order);
+      const expanded = expandedDispatchKey === order.dispatchKey;
+      const saving = allocationSavingId === (isEmployee ? order.dispatchKey : String(order.quotationId));
+      const dispatchDate = order.items.find((item) => item.dispatchedAt)?.dispatchedAt || "—";
+      return (
+        <section key={order.dispatchKey} style={{ marginBottom: 18, border: "1px solid #dbe3ec", borderRadius: 12, overflow: "hidden", background: "#fff" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "14px 16px", background: dispatched ? "#f0fdf4" : (orderIsFullyReady(order) ? "#eff6ff" : "#fff7ed"), borderBottom: "1px solid #dbe3ec" }}>
+            <div>
+              <strong style={{ color: dispatched ? "#166534" : "#1e40af", fontSize: 16 }}>{order.isoNumber}</strong>
+              <div style={{ color: "#64748b", fontSize: 12, marginTop: 3 }}>{dispatched ? "Dispatched order" : (orderIsFullyReady(order) ? "Complete order" : <strong style={{ color: "#b45309", fontSize: 14, fontWeight: 800 }}>INCOMPLETE</strong>)} · {order.items.length} items · Production and Trading</div>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              {dispatched && <span style={{ color: "#166534", fontWeight: 700, fontSize: 13 }}>Dispatched: {dispatchDate}</span>}
+              <button type="button" className="dispatch-return-button" onClick={() => setExpandedDispatchKey(expanded ? "" : order.dispatchKey)}>
+                {expanded ? "Close Details" : (dispatched ? "View Details" : "Enter Dispatch Details")}
+              </button>
+              {dispatched && <button type="button" className="dispatch-return-button" disabled={saving} onClick={() => returnFromDispatched(order)}>Return from Dispatched</button>}
+              {!dispatched && <button type="button" className="dispatch-return-button" disabled={saving || !orderIsFullyReady(order)} title={!orderIsFullyReady(order) ? "Order incomplete: all Production and Trading items must be ready" : "Dispatch the complete order"} onClick={() => markOrderAsDispatched(order)}>Dispatch Complete Order</button>}
+            </div>
+          </div>
+          <div className="quotation-list-table-wrap">
+            <table className="quotation-list-table">
+              <thead><tr><th>#</th><th>Product / Item</th><th>Allocation</th><th>Quantity</th><th>Unit</th><th>Due Date</th><th>Extra Specifications</th>{!dispatched && <><th>Status</th><th>Action</th></>}</tr></thead>
+              <tbody>{order.items.map((item, index) => (
+                <tr key={item.itemKey}>
+                  <td>{(isEmployee ? index : item.sourceIndex) + 1}</td>
+                  <td>{item.description || "—"}</td>
+                  <td>{isAllocated(item) ? (String(item.unitAllocation).trim().toLowerCase() === "trading" ? "Trading" : "Production") : "—"}</td>
+                  <td>{item.quantity ?? "—"}</td>
+                  <td>{item.unit || "—"}</td>
+                  <td>{item.dueDate || "—"}</td>
+                  <td>{item.extraSpecifications || "—"}</td>
+                  {!dispatched && <>
+                    <td style={{ fontWeight: 700, color: item.readyForDispatch === true ? "#166534" : "#b45309" }}>{item.readyForDispatch === true ? "Ready" : "Not ready"}</td>
+                    <td>{item.readyForDispatch === true && <button type="button" className="dispatch-return-button" disabled={saving || allocationSavingId === String(item.sourceQuotation?.id || item.quotationId)} onClick={() => sendDispatchItemBack(item)}>Send Back</button>}</td>
+                  </>}
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+          {expanded && <div style={{ background: "#f8fafc", borderTop: "1px solid #dbe3ec", padding: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12 }}>
+            <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Dispatch Date<input disabled={dispatched} type="date" value={details.dispatchDate || dispatchDate === "—" ? (details.dispatchDate || "") : dispatchDate} onChange={(e) => updateOrderDraft(order, "dispatchDate", e.target.value)} /></label>
+            <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Transporter / Courier<input disabled={dispatched} value={details.transporter || ""} onChange={(e) => updateOrderDraft(order, "transporter", e.target.value)} placeholder="Transporter name" /></label>
+            <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Vehicle Number<input disabled={dispatched} value={details.vehicleNumber || ""} onChange={(e) => updateOrderDraft(order, "vehicleNumber", e.target.value)} placeholder="e.g. KA 03 AB 1234" /></label>
+            <label style={{ display: "grid", gap: 5, fontSize: 13 }}>LR / Docket Number<input disabled={dispatched} value={details.lrNumber || ""} onChange={(e) => updateOrderDraft(order, "lrNumber", e.target.value)} placeholder="LR or docket number" /></label>
+            <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Number of Packages<input disabled={dispatched} type="number" min="0" value={details.packages || ""} onChange={(e) => updateOrderDraft(order, "packages", e.target.value)} placeholder="Packages" /></label>
+            <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Remarks<input disabled={dispatched} value={details.remarks || ""} onChange={(e) => updateOrderDraft(order, "remarks", e.target.value)} placeholder="Optional remarks" /></label>
+            {!dispatched && <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" className="dispatch-return-button" disabled={saving} onClick={() => saveDispatchOrder(order, false)}>Save Dispatch Details</button>
+            </div>}
+          </div>}
+        </section>
+      );
     };
 
     return (
@@ -1590,90 +2222,37 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
         <div className="quotation-toolbar no-print production-toolbar">
           <div><strong>H.S. MARTIN</strong><span>Dispatch</span></div>
           <div className="quotation-toolbar-actions">
-            <button type="button" className="quotation-secondary-button" onClick={() => window.history.back()}>Back</button>
+            <button type="button" className="quotation-secondary-button" onClick={goBack}>Back</button>
             <button type="button" className="quotation-secondary-button" onClick={onClose}>Main Home</button>
           </div>
         </div>
         <main className="quotation-list-content production-content">
           <div className="production-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "end", gap: 16, flexWrap: "wrap" }}>
-            <div><h1 style={{ marginBottom: 6 }}>Dispatch</h1><p style={{ margin: 0, color: "#64748b" }}>Track items awaiting dispatch and maintain a dated dispatch history.</p></div>
+            <div><h1 style={{ marginBottom: 6 }}>Dispatch</h1><p style={{ margin: 0, color: "#64748b" }}>An order stays marked INCOMPLETE until every Production and Trading item is ready. Dispatch the complete order as one consignment.</p></div>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <button type="button" onClick={() => setDispatchView("ready")} aria-pressed={dispatchView === "ready"} style={{ textAlign: "left", cursor: "pointer", background: dispatchView === "ready" ? "linear-gradient(135deg,#dbeafe,#eff6ff)" : "#f8fafc", border: dispatchView === "ready" ? "2px solid #3b82f6" : "1px solid #cbd5e1", borderRadius: 12, padding: "12px 18px", minWidth: 145 }}>
-                <div style={{ fontSize: 12, color: "#1d4ed8", fontWeight: 700 }}>READY FOR DISPATCH</div>
-                <strong style={{ fontSize: 26, color: "#1e40af" }}>{dispatchRows.length}</strong>
+                <div style={{ fontSize: 12, color: "#1d4ed8", fontWeight: 700 }}>ORDERS IN DISPATCH</div>
+                <strong style={{ fontSize: 26, color: "#1e40af" }}>{dispatchOrders.length}</strong>
               </button>
               <button type="button" onClick={() => setDispatchView("dispatched")} aria-pressed={dispatchView === "dispatched"} style={{ textAlign: "left", cursor: "pointer", background: dispatchView === "dispatched" ? "linear-gradient(135deg,#dcfce7,#f0fdf4)" : "#f8fafc", border: dispatchView === "dispatched" ? "2px solid #16a34a" : "1px solid #cbd5e1", borderRadius: 12, padding: "12px 18px", minWidth: 145 }}>
                 <div style={{ fontSize: 12, color: "#15803d", fontWeight: 700 }}>DISPATCHED</div>
-                <strong style={{ fontSize: 26, color: "#166534" }}>{dispatchedRows.length}</strong>
+                <strong style={{ fontSize: 26, color: "#166534" }}>{dispatchedOrders.length}</strong>
               </button>
             </div>
           </div>
           <input type="search" value={allocationSearch} onChange={(event) => setAllocationSearch(event.target.value)} placeholder="Search ISO number or product..." style={{ width: "100%", maxWidth: 480, boxSizing: "border-box", margin: "18px 0", padding: "11px 13px", border: "1px solid #cbd5e1", borderRadius: 8 }} />
           {dispatchView === "ready" && <section style={{ marginBottom: 32 }}>
-            <h2 style={{ margin: "8px 0 14px", fontSize: 20, color: "#1d4ed8" }}>Ready for Dispatch</h2>
-            {allocationLoading ? <div className="quotation-message">Loading dispatch items...</div> : filteredDispatchRows.length === 0 ? (
-              <div className="quotation-empty-state"><h3>No items ready for dispatch</h3><p>Mark an item as Ready for Dispatch in the Production Queue to make it appear here.</p></div>
-            ) : (
-              <div className="quotation-list-table-wrap"><table className="quotation-list-table">
-                <thead><tr><th>ISO Job No.</th><th>Product / Item</th><th>Quantity</th><th>Unit</th><th>Due Date</th><th>Extra Specifications</th><th>Dispatch Details</th><th>Action</th></tr></thead>
-                <tbody>{filteredDispatchRows.map((item) => {
-                  const draft = dispatchDrafts[item.dispatchKey] || item.dispatchDetails || {};
-                  const expanded = expandedDispatchKey === item.dispatchKey;
-                  const saving = allocationSavingId === String(item.quotationId);
-                  return <>
-                    <tr key={item.dispatchKey}>
-                      <td><strong>{item.isoNumber}</strong></td><td>{item.description || "—"}</td><td>{item.quantity ?? "—"}</td><td>{item.unit || "—"}</td><td>{item.dueDate || "—"}</td><td>{item.extraSpecifications || "—"}</td>
-                      <td><button type="button" className="dispatch-return-button" onClick={() => setExpandedDispatchKey(expanded ? "" : item.dispatchKey)}>{expanded ? "Close Details" : (item.dispatchDetails && Object.values(item.dispatchDetails).some(Boolean) ? "Edit Details" : "Enter Details")}</button></td>
-                      <td><button type="button" className="dispatch-return-button" disabled={saving} onClick={() => markAsDispatched(item)}>Mark Dispatched</button></td>
-                    </tr>
-                    {expanded && <tr key={`${item.dispatchKey}-details`}><td colSpan={8}>
-                      <div style={{ background: "#f8fafc", border: "1px solid #dbe3ec", borderRadius: 10, padding: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12 }}>
-                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Dispatch Date<input type="date" value={draft.dispatchDate || ""} onChange={(e) => updateDispatchDraft(item, "dispatchDate", e.target.value)} /></label>
-                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Transporter / Courier<input value={draft.transporter || ""} onChange={(e) => updateDispatchDraft(item, "transporter", e.target.value)} placeholder="Transporter name" /></label>
-                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Vehicle Number<input value={draft.vehicleNumber || ""} onChange={(e) => updateDispatchDraft(item, "vehicleNumber", e.target.value)} placeholder="e.g. KA 03 AB 1234" /></label>
-                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>LR / Docket Number<input value={draft.lrNumber || ""} onChange={(e) => updateDispatchDraft(item, "lrNumber", e.target.value)} placeholder="LR or docket number" /></label>
-                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Number of Packages<input type="number" min="0" value={draft.packages || ""} onChange={(e) => updateDispatchDraft(item, "packages", e.target.value)} placeholder="Packages" /></label>
-                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Remarks<input value={draft.remarks || ""} onChange={(e) => updateDispatchDraft(item, "remarks", e.target.value)} placeholder="Optional remarks" /></label>
-                        <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", gap: 8 }}><button type="button" className="dispatch-return-button" disabled={saving} onClick={() => saveDispatchDetails(item)}>Save Dispatch Details</button></div>
-                      </div>
-                    </td></tr>}
-                  </>;
-                })}</tbody>
-              </table></div>
-            )}
+            <h2 style={{ margin: "8px 0 14px", fontSize: 20, color: "#1d4ed8" }}>Dispatch Orders</h2>
+            {quotationError && <p role="alert">{quotationError}</p>}
+            {allocationLoading ? <div className="quotation-message">Loading dispatch orders...</div> : filteredDispatchOrders.length === 0 ? (
+              <div className="quotation-empty-state"><h3>No orders awaiting dispatch</h3><p>An order appears here when at least one item is ready. It stays INCOMPLETE until every item is ready.</p></div>
+            ) : filteredDispatchOrders.map((order) => renderOrderCard(order, false))}
           </section>}
           {dispatchView === "dispatched" && <section>
             <h2 style={{ margin: "8px 0 14px", fontSize: 20, color: "#15803d" }}>Dispatched</h2>
-            {filteredDispatchedRows.length === 0 ? (
-              <div className="quotation-empty-state"><h3>No dispatched items yet</h3><p>Items marked as dispatched will appear here with their dispatch date.</p></div>
-            ) : (
-              <div className="quotation-list-table-wrap"><table className="quotation-list-table">
-                <thead><tr><th>ISO Job No.</th><th>Product / Item</th><th>Quantity</th><th>Unit</th><th>Due Date</th><th>Dispatch Date</th><th>Dispatch Details</th></tr></thead>
-                <tbody>{filteredDispatchedRows.map((item) => {
-                  const draft = dispatchDrafts[item.dispatchKey] || item.dispatchDetails || {};
-                  const expanded = expandedDispatchKey === item.dispatchKey;
-                  const quotation = allocationQuotations.find((q) => q.id === item.quotationId);
-                  const saving = allocationSavingId === String(item.quotationId);
-                  return <>
-                    <tr key={item.dispatchKey} style={{ background: "#f0fdf4" }}>
-                      <td><strong style={{ color: "#166534" }}>{item.isoNumber}</strong></td><td>{item.description || "—"}</td><td>{item.quantity ?? "—"}</td><td>{item.unit || "—"}</td><td>{item.dueDate || "—"}</td><td><span style={{ display: "inline-block", background: "#dcfce7", color: "#166534", borderRadius: 999, padding: "4px 9px", fontWeight: 700 }}>{item.dispatchedAt || "—"}</span></td>
-                      <td><button type="button" className="dispatch-return-button" onClick={() => setExpandedDispatchKey(expanded ? "" : item.dispatchKey)}>{expanded ? "Close Details" : "View / Edit Details"}</button></td>
-                    </tr>
-                    {expanded && <tr key={`${item.dispatchKey}-details`}><td colSpan={7}>
-                      <div style={{ background: "#f8fafc", border: "1px solid #dbe3ec", borderRadius: 10, padding: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12 }}>
-                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Dispatch Date<input type="date" value={draft.dispatchDate || item.dispatchedAt || ""} onChange={(e) => updateDispatchDraft(item, "dispatchDate", e.target.value)} /></label>
-                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Transporter / Courier<input value={draft.transporter || ""} onChange={(e) => updateDispatchDraft(item, "transporter", e.target.value)} placeholder="Transporter name" /></label>
-                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Vehicle Number<input value={draft.vehicleNumber || ""} onChange={(e) => updateDispatchDraft(item, "vehicleNumber", e.target.value)} placeholder="e.g. KA 03 AB 1234" /></label>
-                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>LR / Docket Number<input value={draft.lrNumber || ""} onChange={(e) => updateDispatchDraft(item, "lrNumber", e.target.value)} placeholder="LR or docket number" /></label>
-                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Number of Packages<input type="number" min="0" value={draft.packages || ""} onChange={(e) => updateDispatchDraft(item, "packages", e.target.value)} placeholder="Packages" /></label>
-                        <label style={{ display: "grid", gap: 5, fontSize: 13 }}>Remarks<input value={draft.remarks || ""} onChange={(e) => updateDispatchDraft(item, "remarks", e.target.value)} placeholder="Optional remarks" /></label>
-                        <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", gap: 8 }}><button type="button" className="dispatch-return-button" disabled={saving || !quotation} onClick={() => saveDispatchDetails(item)}>Save Dispatch Details</button></div>
-                      </div>
-                    </td></tr>}
-                  </>;
-                })}</tbody>
-              </table></div>
-            )}
+            {filteredDispatchedOrders.length === 0 ? (
+              <div className="quotation-empty-state"><h3>No complete orders dispatched yet</h3><p>Orders dispatched as one consignment will appear here.</p></div>
+            ) : filteredDispatchedOrders.map((order) => renderOrderCard(order, true))}
           </section>}
         </main>
       </div>
@@ -1716,7 +2295,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
             <span>Trading Queue</span>
           </div>
           <div className="quotation-toolbar-actions">
-            <button type="button" className="quotation-secondary-button" onClick={() => window.history.back()}>
+            <button type="button" className="quotation-secondary-button" onClick={goBack}>
               Back
             </button>
             <button type="button" className="quotation-secondary-button" onClick={onClose}>
@@ -1729,6 +2308,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           <div className="production-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "end", gap: 16, flexWrap: "wrap" }}>
             <div>
               <h1 style={{ marginBottom: 6 }}>Trading Queue</h1>
+              {quotationError && <p role="alert">{quotationError}</p>}
               
             </div>
             <div style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 10, padding: "12px 18px", minWidth: 130 }}>
@@ -1775,7 +2355,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
                       <td>{item.unit || "—"}</td>
                       <td>{item.dueDate || "—"}</td>
                       <td>{item.extraSpecifications || "—"}</td>
-                      <td><button type="button" className="production-ready-button" disabled={allocationSavingId === `${item.quotationId}:${item.id || "legacy"}`} onClick={() => { const quotation = allocationQuotations.find((q) => q.id === item.quotationId); if (quotation && window.confirm("Move this trading item to Dispatch?")) saveAllocationItemField(quotation, item.id, item.sourceIndex, "readyForDispatch", true); }}>Ready for Dispatch</button></td>
+                      <td><button type="button" className="production-ready-button" disabled={allocationSavingId === (isEmployee ? String(item.quotationId) : `${item.quotationId}:${item.id || `legacy-${item.sourceIndex}`}`)} onClick={() => { const quotation = allocationQuotations.find((q) => q.id === item.quotationId); if (quotation && window.confirm("Move this trading item to Dispatch?")) saveAllocationItemField(quotation, item.id, item.sourceIndex, "readyForDispatch", true); }}>Ready for Dispatch</button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -1823,7 +2403,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
             <span>Quotation Unit Allocation</span>
           </div>
           <div className="quotation-toolbar-actions">
-            <button type="button" className="quotation-secondary-button" onClick={() => window.history.back()}>
+            <button type="button" className="quotation-secondary-button" onClick={goBack}>
               Back
             </button>
             <button type="button" className="quotation-secondary-button" onClick={() => navigateQuotationMode("home")}>
@@ -1837,6 +2417,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
 
         <main className="quotation-list-content">
           <h1>Unit Allocation</h1>
+          {quotationError && <div className="quotation-message">{quotationError}</div>}
           <p className="quotation-list-subtitle">
             Assign each quotation line item to Manufacturing or Trading. Changes save automatically.
           </p>
@@ -1996,7 +2577,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           </div>
 
           <div className="quotation-toolbar-actions">
-            <button type="button" className="quotation-secondary-button" onClick={() => window.history.back()}>
+            <button type="button" className="quotation-secondary-button" onClick={goBack}>
               Back
             </button>
             <button type="button" className="quotation-secondary-button" onClick={openAllQuotations}>
@@ -2006,7 +2587,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
               Bulk Quotations
             </button>
             <button type="button" className="quotation-secondary-button" onClick={openOrders}>
-              Orders ({quotations.filter((q) => q.is_ordered).length})
+              Order Details ({ongoingOrders.length})
             </button>
             {mode === "bulk" ? (
               <button type="button" className="quotation-primary-button" onClick={openCreateBulkQuotation}>
@@ -2021,8 +2602,8 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
         </div>
 
         <main className="quotation-list-content">
-          <h1>{mode === "orders" ? "Orders Placed" : mode === "bulk" ? "Bulk Quotations" : "All Quotations"}</h1>
-          <p className="quotation-list-subtitle">{mode === "orders" ? "Quotations marked as ordered by the customer." : mode === "bulk" ? "Quotations containing multiple items or long product lists." : "Quotations saved in the CRM."}</p>
+          <h1>{mode === "orders" ? "Order Details" : mode === "bulk" ? "Bulk Quotations" : "All Quotations"}</h1>
+          <p className="quotation-list-subtitle">{mode === "orders" ? "Confirmed customer orders and their complete product information." : mode === "bulk" ? "Quotations containing multiple items or long product lists." : "Quotations saved in the CRM."}</p>
 
           <div className="quotation-list-controls no-print">
             <label htmlFor="quotation-sort">Sort quotations</label>
@@ -2063,6 +2644,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
                     <th>Sent</th>
                     <th>Ordered</th>
                     <th>PDF</th>
+                    {mode === "orders" && <th>All Item Details</th>}
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -2088,11 +2670,42 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
                         <button
                           type="button"
                           className="quotation-link-button"
-                          onClick={() => editQuotation(q, true)}
+                          onClick={() => (q.pdf_path ? openQuotationPdf(q.pdf_path) : editQuotation(q, true))}
                         >
                           Print
                         </button>
                       </td>
+                      {mode === "orders" && (
+                        <td className="order-items-details-cell">
+                          <details className="order-items-details">
+                            <summary>View all items ({Array.isArray(q.quotation_data?.items) ? q.quotation_data.items.length : 0})</summary>
+                            <div className="order-items-details-content">
+                              {Array.isArray(q.quotation_data?.items) && q.quotation_data.items.length > 0 ? (
+                                <table className="order-items-details-table">
+                                  <thead>
+                                    <tr>
+                                      <th>Description</th>
+                                      <th>Quantity</th>
+                                      <th>Rate</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {q.quotation_data.items.map((item, itemIndex) => (
+                                      <tr key={item.id || itemIndex}>
+                                        <td>{item.description || "—"}</td>
+                                        <td>{item.quantity ?? "—"}</td>
+                                        <td>{item.rate === undefined || item.rate === null ? "—" : money(item.rate)}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              ) : (
+                                <p>No item details are saved in this quotation.</p>
+                              )}
+                            </div>
+                          </details>
+                        </td>
+                      )}
                       <td className="quotation-actions-cell">
                         <button type="button" className="quotation-link-button" onClick={() => editQuotation(q, false, isBulkQuotation(q) ? "bulk-create" : "create")}>
                           Edit
@@ -2185,6 +2798,16 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           min-height: 297mm !important;
           height: auto !important;
           overflow: visible !important;
+          padding-bottom: 10mm !important;
+        }
+        /* A product row that ends a page is not a totals row. */
+        .quotation-create-page .ql-table tbody tr:last-child:not([class]) td {
+          background: transparent !important;
+          color: #1f2933 !important;
+          font-weight: 400 !important;
+          border-top-width: 1px !important;
+          padding-top: 7px !important;
+          padding-bottom: 7px !important;
         }
         /* Bulk uses two deliberate A4 pages while retaining the same letterhead,
            typography, table and footer styles as Standard. */
@@ -2214,7 +2837,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           width:210mm;
           min-height:297mm;
           box-sizing:border-box;
-          padding:15mm 16mm 13mm;
+          padding:15mm 17mm 10mm;
           background:#fff;
           overflow:visible;
         }
@@ -2264,7 +2887,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           height: auto !important;
           min-height: 0 !important;
           box-sizing: border-box !important;
-          margin: 12px 0 0 !important;
+          margin: auto 0 0 !important;
           padding: 8px 0 0 !important;
           overflow: visible !important;
           page-break-inside: avoid !important;
@@ -2325,11 +2948,11 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
         </div>
 
         <div className="quotation-toolbar-actions">
-          <button type="button" className="quotation-secondary-button" onClick={() => mode === "bulk-create" ? openBulkQuotations() : window.history.back()}>
+          <button type="button" className="quotation-secondary-button" onClick={() => mode === "bulk-create" ? openBulkQuotations() : goBack()}>
             {mode === "bulk-create" ? "Back to Bulk Quotations" : "Back"}
           </button>
-          <button type="button" className="quotation-secondary-button" onClick={onClose}>
-            Close
+          <button type="button" className="quotation-secondary-button" onClick={() => navigateQuotationMode("home")}>
+            Quotation Home
           </button>
           <button
             type="button"
@@ -2339,6 +2962,16 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
           >
             {previewing ? "Preparing Preview..." : "Print Preview"}
           </button>
+          {editingQuotationId && (
+            <button
+              type="button"
+              className="quotation-secondary-button"
+              onClick={saveAsNewQuotation}
+              disabled={saving || previewing}
+            >
+              Save as New Quote
+            </button>
+          )}
           <button
             type="button"
             className="quotation-primary-button"
@@ -2494,10 +3127,15 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
         <section className="ql-address">
           <label className="quotation-required-label no-print">CUSTOMER NAME &amp; ADDRESS <span>* REQUIRED</span></label>
           <AreaField
-            value={[customer.company, customer.address].filter(Boolean).join("\n")}
+            value={
+              customer.address || customer.hasAddressLine
+                ? `${customer.company}\n${customer.address}`
+                : customer.company
+            }
             onChange={(value) => {
               const lines = value.split("\n");
               updateCustomer("company", lines.shift() || "");
+              updateCustomer("hasAddressLine", lines.length > 0);
               updateCustomer("address", lines.join("\n"));
             }}
             placeholder={"Customer company name (required)\nStreet / building\nArea, city, state\nPIN code - Country"}
