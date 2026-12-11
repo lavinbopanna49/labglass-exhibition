@@ -1,5 +1,14 @@
+/* =========================================================
+   H.S. MARTIN — LOGIN PAGE
+   Refined visual theme: premium industrial / corporate
+   Keeps the existing class names and component structure.
+   ========================================================= */
 
-* {
+@import url("https://fonts.googleapis.com/css2?family=Barlow:wght@500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap");
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -7,23 +16,40 @@
   width: 100%;
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 58% 42%;
+  grid-template-columns: minmax(0, 1.12fr) minmax(420px, 0.88fr);
   overflow: hidden;
-  background: #f7f5f4;
+  background:
+    radial-gradient(circle 520px at 68% 16%, rgba(255, 255, 255, 0.95), transparent 70%),
+    radial-gradient(circle 560px at 96% 96%, rgba(40, 123, 181, 0.14), transparent 70%),
+    linear-gradient(145deg, #edf5fc 0%, #e2edf8 52%, #dce9f5 100%);
+  color: #203247;
+  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* LEFT PHOTO PANEL */
+/* LEFT — IMAGE PANEL */
 
 .login-photo-panel {
   position: relative;
-  min-height: 100vh;
+  z-index: 3;
+  margin: 16px;
+  min-height: calc(100vh - 32px);
   overflow: hidden;
-  background: #172330;
+  isolation: isolate;
+  border-radius: 26px;
+  container-type: inline-size;
+  background: #14283d;
+  box-shadow:
+    0 24px 56px rgba(16, 38, 60, 0.24),
+    0 6px 16px rgba(16, 38, 60, 0.12);
+  transform: translateZ(0); /* keeps rounded clipping reliable in Safari */
 }
 
 .photo-background {
   position: absolute;
   inset: 0;
+  overflow: hidden;
 }
 
 .rotating-photo {
@@ -33,74 +59,144 @@
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  transition: opacity 1.5s ease-in-out;
+  transform: scale(1.07);
+  transition: opacity 1.4s ease, transform 9s cubic-bezier(0.2, 0.6, 0.3, 1);
+  will-change: opacity, transform;
 }
 
 .rotating-photo.active {
   opacity: 1;
+  transform: scale(1);
 }
 
 .rotating-photo.portrait-photo {
   object-fit: contain;
-  background: #172330;
+  background: #14283d;
 }
 
 .photo-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    to top,
-    rgba(0, 0, 0, 0.65),
-    transparent 55%
-  );
+  z-index: 1;
   pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(7, 20, 34, 0.18) 0%, rgba(7, 20, 34, 0.04) 32%, rgba(7, 20, 34, 0.86) 100%),
+    linear-gradient(90deg, rgba(18, 58, 96, 0.28), transparent 62%);
 }
 
 .photo-caption {
   position: absolute;
-  bottom: 65px;
-  left: 45px;
-  color: white;
   z-index: 2;
+  left: clamp(28px, 5vw, 72px);
+  right: 24px;
+  bottom: 92px;
+  color: #fff;
+}
+
+/* Brand-blue accent bar above the caption */
+.photo-caption::before {
+  content: "";
+  display: block;
+  width: 48px;
+  height: 3px;
+  margin-bottom: 20px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #6bbbea, #287bb5);
 }
 
 .photo-caption span {
-  font-size: 19px;
-  letter-spacing: 3px;
-  font-weight: 700;
+  display: inline-block;
+  font-family: "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif;
+  font-size: clamp(13px, 1.3vw, 22px); /* fallback for older browsers */
+  font-size: clamp(12px, 2.35cqw, 24px);
+  line-height: 1.3;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+  font-weight: 600;
+  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.3);
 }
 
 .photo-caption p {
-  font-size: 10px;
+  margin: 12px 0 0;
+  font-family: "Barlow", "Segoe UI", system-ui, sans-serif;
+  font-size: 11px;
+  line-height: 1.6;
   letter-spacing: 3px;
-  font-weight: 700;
-  margin-top: 10px;
+  font-weight: 500;
   text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.25);
 }
+
+/* Slide indicators — clickable, with a progress fill on the active one */
 
 .photo-indicators {
+  --rotate-ms: 7000ms;
   position: absolute;
-  bottom: 35px;
-  left: 45px;
-  display: flex;
-  gap: 9px;
   z-index: 2;
+  left: clamp(28px, 5vw, 72px);
+  bottom: 36px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
-.photo-indicators span {
+.photo-indicators button {
+  position: relative;
   width: 22px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transition: width 0.35s ease;
+}
+
+.photo-indicators button::before,
+.photo-indicators button::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 0;
   height: 4px;
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.45);
-  transition: 0.3s;
+  border-radius: 99px;
 }
 
-.photo-indicators span.selected {
-  width: 38px;
-  background: white;
+.photo-indicators button::before {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.38);
+  transition: background 0.2s ease;
 }
 
-/* RIGHT LOGIN PANEL */
+.photo-indicators button:hover::before {
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.photo-indicators button::after {
+  width: 0;
+  background: #fff;
+}
+
+.photo-indicators button.selected {
+  width: 44px;
+}
+
+.photo-indicators button.selected::after {
+  animation: indicatorFill var(--rotate-ms) linear forwards;
+}
+
+.photo-indicators button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@keyframes indicatorFill {
+  from { width: 0; }
+  to   { width: 100%; }
+}
+
+/* RIGHT — LOGIN PANEL */
 
 .login-right-panel {
   position: relative;
@@ -110,21 +206,37 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 40px;
-  background:#e8f1fa;
+  padding: 92px 42px 76px;
+  overflow: hidden;
+  background: transparent;
 }
 
-/* AGI BANNER */
-
-  .login-pmec {
+/* Faint technical dot grid, fading out toward the edges */
+.login-right-panel::before {
+  content: "";
   position: absolute;
-  top: 25px;
-  right: 30px;
-  width: 260px;
-  max-height: 110px;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(23, 74, 117, 0.16) 1px, transparent 1.3px);
+  background-size: 24px 24px;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 0%, transparent 70%);
+  mask-image: radial-gradient(ellipse at center, #000 0%, transparent 70%);
+}
+
+/* AGI / PARTNER BANNER */
+
+.login-pmec {
+  position: absolute;
+  z-index: 2;
+  top: 24px;
+  right: 28px;
+  width: min(230px, 34%);
+  max-height: 76px;
   object-fit: contain;
 }
-/* SCATTERED H.S. MARTIN WATERMARK */
+
+/* SUBTLE BRAND WATERMARK */
 
 .login-watermark-cluster {
   position: absolute;
@@ -139,279 +251,12 @@
 
 .watermark-logo {
   position: absolute;
-  width: 55px;
+  width: 54px;
   height: auto;
-  opacity: 0.035;
+  opacity: 0.045;
+  filter: grayscale(1);
 }
 
-/* Random logo positions */
-
-.watermark-1 {
-  top: 8%;
-  left: 12%;
-  transform: rotate(-18deg);
-}
-
-.watermark-2 {
-  top: 15%;
-  left: 43%;
-  transform: rotate(12deg);
-}
-
-.watermark-3 {
-  top: 5%;
-  right: 10%;
-  transform: rotate(-8deg);
-}
-
-.watermark-4 {
-  top: 35%;
-  left: 5%;
-  transform: rotate(22deg);
-}
-
-.watermark-5 {
-  top: 30%;
-  right: 8%;
-  transform: rotate(-25deg);
-}
-
-.watermark-6 {
-  top: 52%;
-  left: 18%;
-  transform: rotate(9deg);
-}
-
-.watermark-7 {
-  top: 48%;
-  right: 20%;
-  transform: rotate(17deg);
-}
-
-.watermark-8 {
-  bottom: 12%;
-  left: 8%;
-  transform: rotate(-12deg);
-}
-
-.watermark-9 {
-  bottom: 8%;
-  left: 42%;
-  transform: rotate(25deg);
-}
-
-.watermark-10 {
-  bottom: 15%;
-  right: 5%;
-  transform: rotate(-15deg);
-}
-
-.watermark-11 {
-  top: 72%;
-  left: 30%;
-  transform: rotate(8deg);
-}
-
-.watermark-12 {
-  top: 22%;
-  left: 75%;
-  transform: rotate(-30deg);
-}
-
-/* LOGIN FORM */
-
-.login-form-container {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  max-width: 390px;
-  margin-top: 35px;
-}
-
-.login-card {
-  width: 100%;
-  padding: 35px;
-  background: #ffffff;
-  border-radius: 12px;
-  box-shadow: 0 8px 35px rgba(0, 0, 0, 0.08);
-}
-
-.login-brand {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 25px;
-}
-
-.login-brand img {
-  width: 190px;
-  max-width: 100%;
-  height: 75px;
-  object-fit: contain;
-}
-
-.login-card h3 {
-  font-size: 25px;
-  color: #243447;
-  margin-bottom: 8px;
-  text-align: center;
-}
-
-.login-card > p {
-  font-size: 14px;
-  color: #777;
-  text-align: center;
-  margin-bottom: 28px;
-}
-
-.login-card label {
-  display: block;
-  font-size: 14px;
-  font-weight: 600;
-  color: #344054;
-  margin-bottom: 8px;
-}
-
-.login-card input {
-  width: 100%;
-  padding: 13px 14px;
-  border: 1px solid #d5d9df;
-  border-radius: 7px;
-  font-size: 14px;
-  margin-bottom: 20px;
-  outline: none;
-  transition: border 0.2s;
-}
-
-.login-card input:focus {
-  border-color: #3478b9;
-}
-
-.login-card button {
-  width: 100%;
-  padding: 14px;
-  background: #1769aa;
-  color: white;
-  border: none;
-  border-radius: 7px;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.login-card button:hover {
-  background: #10558d;
-}
-
-.login-card button:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-}
-
-.login-error {
-  color: #d93025 !important;
-  font-size: 13px !important;
-  text-align: left !important;
-  margin-bottom: 15px !important;
-}
-
-/* FOOTER */
-
-.login-footer {
-  position: absolute;
-  bottom: 20px;
-  text-align: center;
-  font-size: 12px;
-  color: #888;
-}
-
-/* MOBILE RESPONSIVENESS */
-
-@media (max-width: 700px) {
-  .login-page {
-    display: flex;
-    flex-direction: column;
-    overflow: visible;
-  }
-
-  .login-photo-panel {
-    min-height: 35vh;
-    height: 35vh;
-    width: 100%;
-  }
-
-  .photo-caption {
-    left: 20px;
-    bottom: 35px;
-  }
-
-  .photo-caption p {
-    font-size: 16px;
-  }
-
-  .photo-indicators {
-    left: 20px;
-    bottom: 15px;
-  }
-
-  .login-right-panel {
-    min-height: 65vh;
-    width: 100%;
-    padding: 90px 20px 65px;
-  }
-
-  .login-pmec {
-    top: 15px;
-    right: 15px;
-    width: 145px;
-    max-height: 55px;
-  }
-
-  .login-form-container {
-    margin-top: 0;
-  }
-
-  .login-card {
-    padding: 28px 22px;
-  }
-
-  .login-footer {
-    bottom: 15px;
-  }
-}
-
-/* REDUCED MOTION */
-
-@media (prefers-reduced-motion: reduce) {
-  .rotating-photo {
-    transition: none;
-  }
-}
-/* Scattered H.S. Martin watermark */
-.login-right-panel {
-  position: relative;
-  isolation: isolate;
-}
-
-.login-watermark-cluster {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: min(90%, 650px);
-  height: 440px;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  z-index: 0;
-}
-
-.watermark-logo {
-  position: absolute;
-  width: 55px;
-  height: auto;
-  opacity: 0.035;
-}
-
-/* Irregular logo positions */
 .watermark-1  { top: 8%; left: 12%; transform: rotate(-18deg); }
 .watermark-2  { top: 15%; left: 43%; transform: rotate(12deg); }
 .watermark-3  { top: 5%; right: 10%; transform: rotate(-8deg); }
@@ -425,8 +270,478 @@
 .watermark-11 { top: 72%; left: 30%; transform: rotate(8deg); }
 .watermark-12 { top: 22%; left: 75%; transform: rotate(-30deg); }
 
-/* Keep login card above watermark */
+/* LOGIN FORM */
+
 .login-form-container {
   position: relative;
   z-index: 2;
+  width: 100%;
+  max-width: 410px;
+  margin-top: 22px;
+}
+
+.login-card {
+  position: relative;
+  width: 100%;
+  padding: 44px 40px 38px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 30px 70px rgba(31, 61, 91, 0.14),
+    0 8px 20px rgba(31, 61, 91, 0.06),
+    0 1px 0 rgba(255, 255, 255, 1) inset;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: cardIn 0.75s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Brand-blue strip along the top edge of the card */
+.login-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #174a75 0%, #287bb5 55%, #6bbbea 100%);
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.login-brand {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 28px;
+}
+
+.login-brand img {
+  display: block;
+  width: 190px;
+  max-width: 100%;
+  height: 76px;
+  object-fit: contain;
+}
+
+.login-card h3 {
+  margin: 0 0 9px;
+  color: #173b5e;
+  font-size: 23px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-align: center;
+}
+
+.login-card > p {
+  margin: 0 0 30px;
+  color: #718096;
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* Short divider under the heading block */
+.login-card > p:first-of-type {
+  position: relative;
+  padding-bottom: 20px;
+  margin-bottom: 26px;
+}
+
+.login-card > p:first-of-type::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 36px;
+  height: 2px;
+  border-radius: 99px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, #287bb5, #6bbbea);
+  opacity: 0.7;
+}
+
+.login-card label {
+  display: block;
+  margin: 0 0 9px;
+  color: #34465a;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.login-card input {
+  display: block;
+  width: 100%;
+  min-height: 49px;
+  margin: 0 0 21px;
+  padding: 13px 15px 13px 44px;
+  border: 1px solid #d7e0e9;
+  border-radius: 10px;
+  outline: none;
+  background-color: #fbfdff;
+  background-repeat: no-repeat;
+  background-position: 15px center;
+  background-size: 18px 18px;
+  color: #203247;
+  font: inherit;
+  font-size: 14px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+
+/* Field icons (inline SVG, no extra assets needed) */
+.login-card input[type="email"] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2398a9bb' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2.5'/%3E%3Cpath d='M3.5 7l8.5 6 8.5-6'/%3E%3C/svg%3E");
+}
+
+.login-card input#password {
+  padding-right: 48px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2398a9bb' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4.5' y='10.5' width='15' height='10' rx='2.5'/%3E%3Cpath d='M8 10.5V8a4 4 0 0 1 8 0v2.5'/%3E%3C/svg%3E");
+}
+
+.login-card input::placeholder {
+  color: #a0adba;
+}
+
+.login-card input:hover {
+  border-color: #aebfd0;
+}
+
+.login-card input:focus {
+  border-color: #287bb5;
+  background-color: #fff;
+  box-shadow: 0 0 0 4px rgba(40, 123, 181, 0.13);
+}
+
+/* Browser autofill: keep it on-theme */
+.login-card input:-webkit-autofill,
+.login-card input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #203247;
+  box-shadow: 0 0 0 100px #f1f7fd inset;
+}
+
+/* PASSWORD FIELD + SHOW/HIDE TOGGLE */
+
+.password-field {
+  position: relative;
+}
+
+.login-card .password-toggle {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 49px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  box-shadow: none;
+  color: #8a9bae;
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.login-card .password-toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.login-card .password-toggle:hover {
+  color: #174a75;
+  background: rgba(40, 123, 181, 0.08);
+}
+
+.login-card .password-toggle:focus-visible {
+  outline: 2px solid rgba(40, 123, 181, 0.5);
+  outline-offset: -2px;
+}
+
+/* SUBMIT BUTTON */
+
+.login-card button[type="submit"] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  margin-top: 6px;
+  padding: 14px 18px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #2169a0 0%, #174a75 100%);
+  box-shadow:
+    0 8px 18px rgba(23, 74, 117, 0.24),
+    0 1px 0 rgba(255, 255, 255, 0.18) inset;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+
+/* Soft light sweep on hover */
+.login-card button[type="submit"]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 40%;
+  transform: skewX(-20deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  transition: left 0.65s ease;
+  pointer-events: none;
+}
+
+.login-card button[type="submit"]:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    0 12px 24px rgba(23, 74, 117, 0.3),
+    0 1px 0 rgba(255, 255, 255, 0.18) inset;
+  filter: brightness(1.06);
+}
+
+.login-card button[type="submit"]:hover:not(:disabled)::after {
+  left: 120%;
+}
+
+.login-card button[type="submit"]:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: 0 4px 10px rgba(23, 74, 117, 0.2);
+}
+
+.login-card button[type="submit"]:focus-visible {
+  outline: 3px solid rgba(40, 123, 181, 0.35);
+  outline-offset: 3px;
+}
+
+.login-card button[type="submit"]:disabled {
+  opacity: 0.7;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.btn-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: btnSpin 0.7s linear infinite;
+}
+
+@keyframes btnSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* ERROR MESSAGE */
+
+.login-card .login-error {
+  margin: 0 0 18px;
+  padding: 11px 14px;
+  border: 1px solid #f3c9c9;
+  border-left: 3px solid #d64545;
+  border-radius: 8px;
+  background: #fdf3f3;
+  color: #b42f2f;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+/* FOOTER */
+
+.login-footer {
+  position: absolute;
+  z-index: 2;
+  right: 18px;
+  bottom: 21px;
+  left: 18px;
+  color: #8292a3;
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.6px;
+  text-align: center;
+}
+
+/* TABLET */
+
+@media (max-width: 980px) {
+  .login-page {
+    grid-template-columns: minmax(0, 1fr) minmax(390px, 0.9fr);
+  }
+
+  .login-right-panel {
+    padding-right: 28px;
+    padding-left: 28px;
+  }
+
+  .login-card {
+    padding: 38px 32px 34px;
+  }
+
+  .login-pmec {
+    width: 185px;
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 700px) {
+  .login-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    overflow: visible;
+    background:
+      radial-gradient(circle 420px at 80% 55%, rgba(255, 255, 255, 0.9), transparent 70%),
+      linear-gradient(145deg, #edf5fc 0%, #e2edf8 52%, #dce9f5 100%);
+  }
+
+  .login-photo-panel {
+    width: calc(100% - 24px);
+    min-height: 34vh;
+    height: 34vh;
+    margin: 12px 12px 0;
+    border-radius: 20px;
+    box-shadow: 0 14px 30px rgba(16, 38, 60, 0.2);
+  }
+
+  .photo-caption {
+    left: 22px;
+    bottom: 48px;
+    max-width: calc(100% - 44px);
+  }
+
+  .photo-caption::before {
+    margin-bottom: 12px;
+  }
+
+  .photo-caption span {
+    font-size: 16px;
+    letter-spacing: 1.2px;
+    white-space: normal;
+  }
+
+  .photo-caption p {
+    margin-top: 8px;
+    font-size: 9.5px;
+    letter-spacing: 2.4px;
+  }
+
+  .photo-indicators {
+    left: 22px;
+    bottom: 12px;
+  }
+
+  .login-right-panel {
+    width: 100%;
+    min-height: 66vh;
+    padding: 82px 20px 66px;
+  }
+
+  .login-pmec {
+    top: 14px;
+    right: 16px;
+    width: 138px;
+    max-height: 48px;
+  }
+
+  .login-form-container {
+    max-width: 420px;
+    margin-top: 0;
+  }
+
+  .login-card {
+    padding: 32px 24px 28px;
+    border-radius: 16px;
+  }
+
+  .login-brand {
+    margin-bottom: 22px;
+  }
+
+  .login-brand img {
+    height: 65px;
+  }
+
+  .login-card h3 {
+    font-size: 21px;
+  }
+
+  .login-watermark-cluster {
+    width: 100%;
+    height: 380px;
+  }
+
+  .watermark-logo {
+    width: 42px;
+  }
+
+  .login-footer {
+    bottom: 15px;
+    font-size: 10px;
+  }
+}
+
+/* SMALL PHONES */
+
+@media (max-width: 380px) {
+  .login-card {
+    padding: 28px 19px 24px;
+  }
+
+  .login-pmec {
+    width: 115px;
+  }
+
+  .photo-caption span {
+    font-size: 14px;
+  }
+}
+
+/* REDUCED MOTION */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

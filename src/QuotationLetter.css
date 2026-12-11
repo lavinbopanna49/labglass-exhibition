@@ -1,16 +1,16 @@
 /* =========================================================
    H.S. MARTIN — OFFICIAL QUOTATION LETTER
    Inspired by the supplied Q-0165 quotation
-   Blue corporate accents | A4 print-ready
+   Green corporate accents | A4 print-ready
    ========================================================= */
 
 .ql-page,
 .ql-sheet {
-  --ql-green: #287da4;
-  --ql-green-dark: #1f5f80;
-  --ql-green-mid: #4a98bd;
-  --ql-green-light: #edf5fa;
-  --ql-border: #d5e5ed;
+  --ql-green: #2f7652;
+  --ql-green-dark: #20563b;
+  --ql-green-mid: #4f9568;
+  --ql-green-light: #edf6f0;
+  --ql-border: #d5e5da;
   --ql-text: #1f2933;
   --ql-muted: #64748b;
 }
@@ -18,7 +18,7 @@
 .ql-page {
   min-height: 100vh;
   padding: 28px 16px 50px;
-  background: #f2f6fa;
+  background: #f2f6f3;
   color: var(--ql-text);
 }
 
@@ -36,8 +36,8 @@
   margin: 0 auto;
   padding: 15mm 17mm 27mm;
   background: #fff;
-  border: 1px solid #dce7ef;
-  box-shadow: 0 8px 35px rgba(34, 75, 47, 0.10);
+  border: 1px solid #dce7df;
+  box-shadow: 0 8px 35px rgba(34, 75, 47, 0.1);
   box-sizing: border-box;
 
   font-family: "Times New Roman", Times, serif;
@@ -151,8 +151,8 @@
 
 .ql-address .ql-input:hover,
 .ql-address .ql-input:focus {
-  background: #f4f9fc;
-  border-color: #a8c9da;
+  background: #f5faf6;
+  border-color: #a7c9af;
   border-radius: 3px;
 }
 
@@ -184,11 +184,13 @@
   border-radius: 3px;
   padding: 3px 6px;
   box-sizing: border-box;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
 }
 
 .ql-input:hover {
-  border-color: #a8c9da;
+  border-color: #a7c9af;
 }
 
 .ql-input:focus {
@@ -234,13 +236,13 @@
 
 .ql-table th,
 .ql-table td {
-  border: 1px solid #b9d2e0;
+  border: 1px solid #b9d2c0;
   padding: 7px 7px;
   vertical-align: top;
 }
 
 .ql-table th {
-  background: #e1edf4;
+  background: #e1eee5;
   color: var(--ql-green-dark);
   font-size: 10pt;
   font-weight: 700;
@@ -254,7 +256,7 @@
 }
 
 .ql-table tbody tr:nth-child(even) td {
-  background: #f4f9fc;
+  background: #f5faf6;
 }
 
 .ql-col-sl {
@@ -262,11 +264,11 @@
 }
 
 .ql-col-qty {
-  width: 17%;
+  width: 13%;
 }
 
 .ql-col-num {
-  width: 15%;
+  width: 17%;
   text-align: right !important;
 }
 
@@ -285,35 +287,21 @@
 .ql-qty {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  width: 100%;
-  min-width: 0;
+  gap: 4px;
 }
 
 .ql-num {
   width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
 .ql-qty .ql-num {
-  flex: 1 1 54px;
-  width: 54px;
-  min-width: 42px;
+  width: 58px;
 }
 
 .ql-unit {
-  flex: 0 1 58px;
-  width: 58px;
-  min-width: 48px;
-  max-width: 64px;
-  box-sizing: border-box;
-  padding-left: 4px;
-  padding-right: 4px;
-  text-align: center;
+  width: 48px;
 }
 
 /* Remove product button */
@@ -340,7 +328,7 @@
 /* ---------- Total row ---------- */
 
 .ql-table tr:last-child td {
-  background: #e1edf4;
+  background: #e1eee5;
   color: var(--ql-green-dark);
   font-weight: 700;
   border-top: 2px solid var(--ql-green);
@@ -357,12 +345,12 @@
   gap: 14px;
   margin-top: 12px;
   padding: 11px 13px;
-  background: #f3f8fb;
-  border: 1px solid #d6e4ec;
+  background: #f3f8f4;
+  border: 1px solid #d6e4d9;
   border-radius: 5px;
   font-family: Arial, sans-serif;
   font-size: 12px;
-  color: #355b68;
+  color: #355b45;
 }
 
 .ql-controls label {
@@ -389,7 +377,7 @@
   font-size: 11.5pt;
   font-weight: 700;
   color: var(--ql-green-dark);
-  border-bottom: 1px solid #c9dce8;
+  border-bottom: 1px solid #c9ddce;
 }
 
 .ql-terms {
@@ -430,7 +418,7 @@
   right: 17mm;
   bottom: 10mm;
   padding-top: 7px;
-  border-top: 1px solid #c9dce8;
+  border-top: 1px solid #c9ddce;
   text-align: center;
   font-family: Arial, sans-serif;
   font-size: 7.5pt;
@@ -494,17 +482,7 @@
   }
 
   .ql-col-qty {
-    width: 125px;
-  }
-
-  .ql-qty .ql-num {
-    flex: 0 0 54px;
-    width: 54px;
-  }
-
-  .ql-qty .ql-unit {
-    flex: 0 0 58px;
-    width: 58px;
+    width: 92px;
   }
 
   .ql-terms {
@@ -590,7 +568,6 @@
   }
 }
 
-
 /* ===== H.S. MARTIN OFFICIAL LETTERHEAD ===== */
 
 .ql-letterhead {
@@ -604,7 +581,6 @@
 }
 
 .ql-brand-column {
-  
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -627,7 +603,7 @@
 .ql-logo-text {
   font-size: 13pt;
   letter-spacing: 1px;
-  color: #287da4;
+  color: #397a50;
 }
 
 .ql-agi-logo {
@@ -646,14 +622,14 @@
   font-family: Arial, sans-serif;
   font-size: 8.5pt;
   line-height: 1.3;
-  color: #526877;
+  color: #526657;
 }
 
 .ql-company h1 {
   margin: 0 0 2px;
   font-size: 10pt;
   line-height: 1.3;
-  color: #287da4;
+  color: #397a50;
 }
 
 .ql-formerly {
@@ -775,9 +751,9 @@
 
 /* Actions in the saved quotations list */
 .quotation-link-button {
-  border: 1px solid #c0d8e5;
+  border: 1px solid #c0d8c6;
   background: #fff;
-  color: #287da4;
+  color: #2f7652;
   border-radius: 6px;
   padding: 6px 10px;
   font: inherit;
@@ -787,7 +763,7 @@
 }
 
 .quotation-link-button:hover {
-  background: #eaf4fa;
+  background: #eaf4ed;
 }
 
 /* ===== LETTERHEAD IMAGE / PDF VISIBILITY FIX ===== */
@@ -831,7 +807,7 @@
 
 .ql-logo-text {
   display: inline-block !important;
-  color: #287da4 !important;
+  color: #397a50 !important;
   font-family: Arial, sans-serif;
   font-size: 13pt !important;
   font-weight: 800 !important;
@@ -905,7 +881,6 @@
   }
 }
 
-
 /* ===== PDF EXPORT: force the same A4 desktop letterhead as the editor ===== */
 .ql-sheet.pdf-exporting {
   width: 210mm !important;
@@ -947,7 +922,6 @@
   height: auto !important;
 }
 
-
 /* ================================================================
    BULK QUOTATION WORKSPACE
    Single column: customer panel, live A4 letter (products, then
@@ -958,7 +932,7 @@
   position: relative;
   min-height: 100vh;
   padding-top: 1px;
-  background: #eef3f8;
+  background: #f2f6f3;
 }
 
 /* Customer panel and paste panel line up with the A4 sheet */
@@ -975,7 +949,7 @@
   width: 210mm;
   max-width: 100%;
   margin: 0 auto;
-  box-shadow: 0 3px 18px rgba(34, 75, 47, .12);
+  box-shadow: 0 3px 18px rgba(34, 75, 47, 0.12);
 }
 
 .bulk-quotation-page .ql-sheet input,
@@ -990,7 +964,7 @@
 .bulk-quotation-page .ql-sheet textarea:hover,
 .bulk-quotation-page .ql-sheet input:focus,
 .bulk-quotation-page .ql-sheet textarea:focus {
-  border-color: #a8c9da !important;
+  border-color: #a7c9af !important;
   background: #fbfefb !important;
 }
 
@@ -999,10 +973,9 @@
   .bulk-quotation-page .ql-sheet:not(.pdf-exporting) .ql-products-page {
     margin-top: 18px;
     padding-top: 18px;
-    border-top: 1px dashed #94a3b8;
+    border-top: 1px dashed #94a99a;
   }
 }
-
 
 /* Live preview label shown above the letter in the bulk quotation workspace. */
 .bulk-quotation-page .bulk-live-preview-heading {
@@ -1015,15 +988,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  color: #205b7a;
-  background: #edf5fa;
-  border: 1px solid #cfe0ea;
+  color: #24583d;
+  background: #edf6f0;
+  border: 1px solid #cfe0d3;
   border-radius: 7px;
   font-family: Arial, sans-serif;
   font-size: 12px;
 }
 .bulk-quotation-page .bulk-live-preview-heading span {
-  color: #52687d;
+  color: #526657;
   font-size: 11px;
   font-weight: 400;
 }
@@ -1055,7 +1028,6 @@
   }
 }
 
-
 /* Products always start on page 2 (one break only, no blank page). */
 @media print {
   .bulk-quotation-page .ql-products-page {
@@ -1077,42 +1049,42 @@
   page-break-before: always !important;
 }
 
-/* Consistent light-blue table styling across quotation, bulk editor and list views. */
+/* Consistent light-green table styling across quotation, bulk editor and list views. */
 .bulk-quotation-page .ql-table,
 .quotation-page .quotation-list-table {
-  border-color: #b9d2e0 !important;
+  border-color: #b9d2c0 !important;
 }
 
 .bulk-quotation-page .ql-table th,
 .quotation-page .quotation-list-table th {
-  background: #e1edf4 !important;
-  color: #205b7a !important;
-  border-color: #b9d2e0 !important;
+  background: #e1eee5 !important;
+  color: #24583d !important;
+  border-color: #b9d2c0 !important;
 }
 
 .bulk-quotation-page .ql-table td,
 .quotation-page .quotation-list-table td {
-  border-color: #d6e4ec !important;
+  border-color: #d6e4d9 !important;
 }
 
 .bulk-quotation-page .ql-table tbody tr:nth-child(odd) td,
 .quotation-page .quotation-list-table tbody tr:nth-child(odd) td {
-  background: #f4f9fc !important;
+  background: #f5faf6 !important;
 }
 
 .bulk-quotation-page .ql-table tbody tr:nth-child(even) td,
 .quotation-page .quotation-list-table tbody tr:nth-child(even) td {
-  background: #eaf4fa !important;
+  background: #eaf4ed !important;
 }
 
 .bulk-quotation-page .ql-table .ql-total-row td {
-  background: #e1edf4 !important;
+  background: #e1eee5 !important;
 }
 
 @media print {
   .bulk-quotation-page .ql-table th,
   .bulk-quotation-page .ql-table .ql-total-row td {
-    background: #e1edf4 !important;
+    background: #e1eee5 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -1124,26 +1096,25 @@
    ========================================================= */
 
 :root {
-  --ql-ink: #203544;
-  --ql-blue: #287da4;
-  --ql-blue-deep: #1f5f80;
-  --ql-blue-soft: #edf5fa;
-  --ql-line: #d5e5ed;
-  --ql-shadow: 0 14px 38px rgba(34, 75, 47, 0.10);
+  --ql-ink: #20352a;
+  --ql-blue: #2f7652;
+  --ql-blue-deep: #20563b;
+  --ql-blue-soft: #edf6f0;
+  --ql-line: #d5e5da;
+  --ql-shadow: 0 14px 38px rgba(34, 75, 47, 0.1);
 }
 
 /* Workspace background and paper */
 .ql-page,
 .bulk-quotation-page {
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(220, 238, 224, 0.58), transparent 58%),
-    #f2f6fa;
+    radial-gradient(ellipse at 50% 0%, rgba(220, 238, 224, 0.58), transparent 58%), #f2f6f3;
   color: var(--ql-ink);
 }
 
 .ql-sheet,
 .bulk-quotation-page .ql-sheet {
-  border: 1px solid #dce7ef;
+  border: 1px solid #dce7df;
   border-radius: 3px;
   box-shadow: var(--ql-shadow);
 }
@@ -1159,11 +1130,11 @@
 }
 
 .ql-company {
-  color: #526577 !important;
+  color: #526657 !important;
 }
 
 .ql-ref {
-  color: #334b60;
+  color: #355b45;
 }
 
 .ql-ref .ql-row > strong,
@@ -1173,18 +1144,18 @@
 
 /* Editable fields: subtle until selected */
 .ql-input {
-  border-color: #dbe6ef;
+  border-color: #dbe6df;
   border-radius: 5px;
   background: #fbfefb;
 }
 
 .ql-input:hover {
-  border-color: #a8c9da;
-  background: #f7fbfd;
+  border-color: #a7c9af;
+  background: #f7fbf8;
 }
 
 .ql-input:focus {
-  border-color: #4a98bd;
+  border-color: #4f9568;
   box-shadow: 0 0 0 3px rgba(47, 118, 82, 0.13);
 }
 
@@ -1194,65 +1165,65 @@
 
 /* Product table: cleaner header, calmer row contrast */
 .ql-table {
-  border: 1px solid #b9d2e0 !important;
+  border: 1px solid #b9d2c0 !important;
   border-radius: 5px;
   overflow: hidden;
 }
 
 .ql-table th {
-  background: #e1edf4 !important;
-  color: #205b7a !important;
-  border-color: #b9d2e0 !important;
+  background: #e1eee5 !important;
+  color: #24583d !important;
+  border-color: #b9d2c0 !important;
   letter-spacing: 0.015em;
 }
 
 .ql-table td {
-  border-color: #d6e4ec !important;
+  border-color: #d6e4d9 !important;
 }
 
 .ql-table tbody tr:nth-child(even) td {
-  background: #f4f9fc;
+  background: #f5faf6;
 }
 
 .ql-table tbody tr:hover td {
-  background: #edf5fa;
+  background: #edf6f0;
 }
 
 .ql-table tr:last-child td,
 .ql-table .ql-total-row td {
-  background: #e1edf4 !important;
-  color: #1f5f80 !important;
+  background: #e1eee5 !important;
+  color: #20563b !important;
 }
 
 /* Pricing controls and terms */
 .ql-controls {
-  border: 1px solid #d6e4ee;
+  border: 1px solid #d6e4d9;
   border-radius: 8px;
-  background: #f4f9fc;
+  background: #f5faf6;
   box-shadow: 0 2px 8px rgba(38, 82, 51, 0.035);
 }
 
 .ql-controls label {
-  color: #355b68;
+  color: #355b45;
 }
 
 .ql-terms-title {
-  color: #1f5f80;
-  border-bottom-color: #c9dce8;
+  color: #20563b;
+  border-bottom-color: #c9ddce;
 }
 
 .ql-terms {
-  color: #3b4f5c;
+  color: #3b5142;
 }
 
 /* Signature and footer */
 .ql-signatory {
-  color: #263e4b;
+  color: #263e2e;
 }
 
 .ql-footer {
-  color: #718294;
-  border-top-color: #d5e3ed;
+  color: #718477;
+  border-top-color: #d5e3d8;
 }
 
 /* Bulk workspace panels and preview label */
@@ -1261,14 +1232,14 @@
 }
 
 .bulk-quotation-page .bulk-live-preview-heading {
-  border-color: #cfe0ea;
+  border-color: #cfe0d3;
   border-radius: 8px;
-  background: linear-gradient(135deg, #edf5fa, #f7fbfd);
+  background: linear-gradient(135deg, #edf6f0, #f7fbf8);
   box-shadow: 0 3px 12px rgba(38, 82, 51, 0.045);
 }
 
 .bulk-quotation-page .ql-sheet:not(.pdf-exporting) .ql-products-page {
-  border-top-color: #b0c9da;
+  border-top-color: #b0cbb6;
 }
 
 /* Saved quotation list table */
@@ -1276,35 +1247,38 @@
   border-collapse: separate;
   border-spacing: 0;
   overflow: hidden;
-  border: 1px solid #d6e4ec;
+  border: 1px solid #d6e4d9;
   border-radius: 8px;
 }
 
 .quotation-page .quotation-list-table th {
-  background: #e1edf4 !important;
-  color: #205b7a !important;
+  background: #e1eee5 !important;
+  color: #24583d !important;
 }
 
 .quotation-page .quotation-list-table td {
-  color: #3a4f5d;
+  color: #3a5141;
 }
 
 .quotation-page .quotation-list-table tbody tr:hover td {
-  background: #edf5fa !important;
+  background: #edf6f0 !important;
 }
 
 /* Small action button used in quotation lists */
 .quotation-link-button {
-  border-color: #c0d8e5;
+  border-color: #c0d8c6;
   border-radius: 7px;
-  color: #286b91;
+  color: #2c6848;
   background: #fafdff;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease;
 }
 
 .quotation-link-button:hover {
-  border-color: #91b9d0;
-  background: #eaf4fa;
+  border-color: #91b99b;
+  background: #eaf4ed;
   transform: translateY(-1px);
 }
 
@@ -1312,7 +1286,7 @@
 .ql-remove:focus-visible,
 .quotation-link-button:focus-visible,
 .ql-input:focus-visible {
-  outline: 2px solid #4a98bd;
+  outline: 2px solid #4f9568;
   outline-offset: 2px;
 }
 
@@ -1334,15 +1308,1045 @@
   }
 }
 
+/* =========================================================
+   QUOTATION MANAGEMENT UI — GREEN THEME
+   These rules cover the home, saved quotations and editor
+   screens in Quotation.jsx (not only the printed letter).
+   ========================================================= */
 
-/* Special discount and net amount rows must remain visible in the quotation table. */
-.ql-table tbody tr.ql-discount-row td {
-  background: #f4f8fb !important;
-  color: #1f2933 !important;
+.quotation-page {
+  box-sizing: border-box;
+  min-height: 100vh;
+  color: #20352a;
+  background: #f2f7f3;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.quotation-page *,
+.quotation-page *::before,
+.quotation-page *::after {
+  box-sizing: border-box;
+}
+
+.quotation-toolbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 15px 28px;
+  background: #fff;
+  border-bottom: 1px solid #d8e7dc;
+  box-shadow: 0 2px 10px rgba(31, 71, 45, 0.05);
+}
+
+.quotation-toolbar > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: #24583d;
+}
+
+.quotation-toolbar > div:first-child strong {
+  font-size: 15px;
+  letter-spacing: 0.7px;
+}
+
+.quotation-toolbar > div:first-child span {
+  color: #718276;
+  font-size: 12px;
+}
+
+.quotation-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+}
+
+.quotation-primary-button,
+.quotation-secondary-button,
+.quotation-link-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font:
+    600 13px/1.2 Arial,
+    Helvetica,
+    sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.quotation-primary-button {
+  color: #fff;
+  background: #34764f;
+  border-color: #34764f;
+}
+.quotation-primary-button:hover {
+  background: #245d3c;
+  border-color: #245d3c;
+  box-shadow: 0 3px 9px rgba(36, 93, 60, 0.16);
+}
+
+.quotation-secondary-button {
+  color: #315c42;
+  background: #fff;
+  border-color: #cbded0;
+}
+.quotation-secondary-button:hover {
+  background: #edf6f0;
+  border-color: #9fbea8;
+}
+
+.quotation-link-button {
+  min-height: 30px;
+  margin: 2px;
+  padding: 6px 10px;
+  color: #2c6848;
+  background: #f7fbf8;
+  border-color: #c5dacb;
+}
+.quotation-link-button:hover {
+  background: #e8f3eb;
+  border-color: #91b99b;
+}
+
+.quotation-management-content,
+.quotation-list-content {
+  width: min(1180px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: 42px 0 64px;
+}
+
+.quotation-management-heading {
+  margin: 0 0 28px;
+  text-align: center;
+}
+.quotation-management-heading p {
+  margin: 0 0 8px;
+  color: #43805a;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+.quotation-management-heading h1,
+.quotation-list-content h1 {
+  margin: 0;
+  color: #214d35;
+  font-size: clamp(25px, 3vw, 34px);
+  font-weight: 750;
+  letter-spacing: -0.5px;
+}
+.quotation-management-heading > span {
+  display: block;
+  margin-top: 9px;
+  color: #718276;
+  font-size: 14px;
+}
+
+.quotation-management-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+.quotation-management-card {
+  display: flex;
+  min-height: 170px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  color: #294b36;
+  text-align: left;
+  background: #fff;
+  border: 1px solid #d7e6db;
+  border-radius: 12px;
+  box-shadow: 0 5px 20px rgba(34, 75, 47, 0.055);
+  cursor: pointer;
+  transition:
+    transform 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.quotation-management-card:hover {
+  transform: translateY(-3px);
+  border-color: #91b99b;
+  box-shadow: 0 10px 26px rgba(34, 75, 47, 0.1);
+}
+.quotation-management-card strong {
+  color: #24583d;
+  font-size: 17px;
+}
+.quotation-management-card > span:last-child {
+  color: #718276;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.quotation-management-icon {
+  display: grid;
+  width: 39px;
+  height: 39px;
+  place-items: center;
+  color: #2f7652;
+  background: #eaf4ed;
+  border-radius: 9px;
+  font-size: 21px;
+}
+
+.quotation-list-content h1 {
+  margin-bottom: 7px;
+}
+.quotation-list-subtitle {
+  margin: 0 0 24px;
+  color: #718276;
+  font-size: 14px;
+}
+.quotation-message,
+.quotation-empty-state {
+  padding: 28px;
+  color: #53685a;
+  text-align: center;
+  background: #fff;
+  border: 1px solid #d8e7dc;
+  border-radius: 10px;
+}
+.quotation-empty-state h3 {
+  margin: 0 0 8px;
+  color: #2b5d3e;
+  font-size: 18px;
+}
+.quotation-empty-state p {
+  margin: 0 0 18px;
+  color: #718276;
+  font-size: 13px;
+}
+.quotation-list-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  background: #fff;
+  border: 1px solid #d6e4d9;
+  border-radius: 9px;
+  box-shadow: 0 4px 16px rgba(34, 75, 47, 0.045);
+}
+.quotation-list-table {
+  width: 100%;
+  min-width: 850px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+.quotation-list-table th {
+  padding: 13px 12px;
+  color: #24583d;
+  text-align: left;
+  white-space: nowrap;
+  background: #e1eee5;
+  border-bottom: 1px solid #cfdfd3;
+}
+.quotation-list-table td {
+  padding: 12px;
+  color: #3a5141;
+  border-bottom: 1px solid #e8efe9;
+  vertical-align: middle;
+}
+.quotation-list-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.quotation-list-table tbody tr:hover td {
+  background: #f3f8f4;
+}
+.quotation-ordered-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  color: #52685a;
+  font-size: 12px;
+}
+.quotation-ordered-control input {
+  accent-color: #34764f;
+}
+.quotation-actions-cell {
+  white-space: nowrap;
+}
+
+/* Editor controls and mode labels */
+.quotation-create-workspace {
+  width: min(1180px, calc(100% - 32px));
+  margin: 18px auto 40px;
+}
+.ql-panel {
+  margin: 14px auto;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #d6e4d9;
+  border-radius: 9px;
+  box-shadow: 0 3px 12px rgba(38, 82, 51, 0.045);
+}
+.ql-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.ql-select {
+  display: block;
+  width: 100%;
+  min-height: 39px;
+  padding: 8px 10px;
+  color: #263d2e;
+  background: #fff;
+  border: 1px solid #cbded0;
+  border-radius: 6px;
+  font:
+    13px Arial,
+    Helvetica,
+    sans-serif;
+}
+.ql-select:focus,
+.ql-input:focus {
+  outline: 2px solid rgba(79, 149, 104, 0.22);
+  border-color: #4f9568;
+}
+.ql-error {
+  margin: 8px 0;
+  padding: 10px 12px;
+  color: #8a3030;
+  background: #fff2f1;
+  border: 1px solid #efc8c5;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.quotation-mode-indicator {
+  width: min(1180px, calc(100% - 32px));
+  margin: 14px auto 0;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #24543a;
+  background: #f0f7f1;
+  border: 1px solid #d2e4d6;
+  border-left: 5px solid #34764f;
+  border-radius: 8px;
+}
+.quotation-mode-indicator .mode-tag {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  color: #24583d;
+  background: #dceee1;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.quotation-save-message {
+  color: #2f7652;
+  font-size: 13px;
+}
+.quotation-required-label {
+  color: #a34b38;
+  font-size: 11px;
+}
+.ql-link {
+  color: #2f7652;
+  text-decoration: underline;
+}
+.ql-mid {
+  vertical-align: middle;
+}
+.ql-signoff,
+.ql-footer-signoff,
+.ql-letter-closing {
+  color: #263d2e;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #4f9568;
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .quotation-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 14px 16px;
+  }
+  .quotation-toolbar-actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .quotation-management-content,
+  .quotation-list-content {
+    width: calc(100% - 28px);
+    padding-top: 28px;
+  }
+  .quotation-management-cards {
+    grid-template-columns: 1fr;
+  }
+  .quotation-management-card {
+    min-height: 135px;
+  }
+  .ql-panel-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .quotation-toolbar,
+  .quotation-mode-indicator,
+  .no-print,
+  .ql-panel {
+    display: none !important;
+  }
+  .quotation-page {
+    min-height: 0 !important;
+    background: #fff !important;
+  }
+  .quotation-create-workspace {
+    width: auto;
+    margin: 0;
+  }
+}
+
+/* ---------- Production Queue: dedicated red workspace ---------- */
+.production-queue-page {
+  --production-red: #b91c1c;
+  --production-red-dark: #991b1b;
+  --production-red-soft: #fef2f2;
+  --production-red-border: #fecaca;
+  background: #fff7f7;
+}
+.production-queue-page .quotation-toolbar {
+  border-bottom: 1px solid var(--production-red-border);
+  box-shadow: 0 2px 12px rgba(127, 29, 29, 0.05);
+}
+.production-queue-page .quotation-toolbar > div:first-child strong {
+  color: var(--production-red-dark);
+}
+.production-queue-page .quotation-toolbar > div:first-child span {
+  color: var(--production-red);
+}
+.production-queue-page .quotation-list-content {
+  max-width: 1440px;
+}
+.production-queue-page .production-heading h1 {
+  color: var(--production-red-dark);
+}
+.production-queue-page .production-heading > div:last-child {
+  background: #fee2e2 !important;
+  border: 1px solid var(--production-red-border) !important;
+}
+.production-queue-page .production-heading > div:last-child strong {
+  color: var(--production-red-dark) !important;
+}
+.production-queue-page input[type="search"] {
+  border-color: #fca5a5 !important;
+  background: #fff !important;
+  outline-color: #dc2626;
+}
+.production-queue-page input[type="search"]:focus {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+.production-queue-page .quotation-list-table thead th {
+  background: #fee2e2 !important;
+  color: #7f1d1d !important;
+  border-bottom: 1px solid #fca5a5;
+}
+.production-queue-page .quotation-list-table tbody tr:hover {
+  background: #fff1f2 !important;
+}
+.production-queue-page .quotation-list-table tbody td {
+  border-bottom-color: #fee2e2;
+}
+.production-queue-page .quotation-empty-state {
+  border-color: var(--production-red-border);
+  background: #fffafa;
+}
+.production-queue-page .quotation-empty-state h3 {
+  color: var(--production-red-dark);
+}
+.production-queue-page .quotation-toolbar .quotation-secondary-button {
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+.production-queue-page .quotation-toolbar .quotation-secondary-button:hover {
+  background: #fee2e2;
+}
+
+/* Keep production due dates on a single line. */
+.production-queue-page .quotation-list-table th:nth-child(6),
+.production-queue-page .quotation-list-table td:nth-child(6) {
+  white-space: nowrap;
+  min-width: 110px;
+}
+
+/* Sorting control on quotation lists */
+.quotation-list-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 14px 0 16px;
+  color: #334155;
+  font-size: 13px;
   font-weight: 600;
 }
-.ql-table tbody tr.ql-net-amount-row td {
-  background: #e1edf4 !important;
-  color: #205b7a !important;
+.quotation-list-controls select {
+  min-width: 180px;
+  padding: 9px 34px 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+}
+@media (max-width: 640px) {
+  .quotation-list-controls {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}
+
+/* ---------- Trading Queue: dedicated yellow workspace ---------- */
+.trading-queue-page {
+  --production-red: #a16207;
+  --production-red-dark: #854d0e;
+  --production-red-soft: #fffbeb;
+  --production-red-border: #fde68a;
+  background: #fffcf2;
+}
+.trading-queue-page .quotation-toolbar {
+  border-bottom-color: #fde68a;
+  box-shadow: 0 2px 12px rgba(161, 98, 7, 0.05);
+}
+.trading-queue-page .production-heading > div:last-child {
+  background: #fef3c7 !important;
+  border-color: #fde68a !important;
+}
+.trading-queue-page input[type="search"] {
+  border-color: #fcd34d !important;
+}
+.trading-queue-page input[type="search"]:focus {
+  border-color: #ca8a04 !important;
+  box-shadow: 0 0 0 3px rgba(202, 138, 4, 0.12);
+}
+.trading-queue-page .quotation-list-table thead th {
+  background: #fef3c7 !important;
+  color: #854d0e !important;
+  border-bottom-color: #fcd34d;
+}
+.trading-queue-page .quotation-list-table tbody tr:hover {
+  background: #fffbeb !important;
+}
+.trading-queue-page .quotation-list-table tbody td {
+  border-bottom-color: #fde68a;
+}
+.trading-queue-page .quotation-toolbar .quotation-secondary-button {
+  border-color: #fcd34d;
+  color: #854d0e;
+}
+.trading-queue-page .quotation-toolbar .quotation-secondary-button:hover {
+  background: #fef3c7;
+}
+.trading-queue-page .quotation-list-table th:nth-child(6),
+.trading-queue-page .quotation-list-table td:nth-child(6) {
+  white-space: nowrap;
+  min-width: 110px;
+}
+
+/* Dispatch workspace - neutral grey theme */
+.dispatch-queue-page .production-toolbar {
+  border-bottom-color: #d1d5db;
+}
+.dispatch-queue-page .production-toolbar > div:first-child span {
+  color: #4b5563;
+}
+.dispatch-queue-page .quotation-list-table thead {
+  background: #f3f4f6;
+}
+.dispatch-queue-page .quotation-list-table th {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+/* Production workflow statuses */
+.production-status-select {
+  min-width: 158px;
+  padding: 9px 11px;
+  border: 2px solid currentColor;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+}
+.production-status-select.status-progress {
+  color: #fff;
+  background: #1565c0;
+  border-color: #0d47a1;
+}
+.production-status-select.status-quality {
+  color: #fff;
+  background: #e87500;
+  border-color: #b45309;
+}
+.production-status-select.status-packing {
+  color: #fff;
+  background: #16803c;
+  border-color: #11632e;
+}
+.production-status-select option {
+  color: #172033;
+  background: #fff;
   font-weight: 700;
+}
+.production-ready-button,
+.dispatch-return-button {
+  padding: 9px 12px;
+  border: 1px solid #166534;
+  border-radius: 7px;
+  color: #fff;
+  background: #15803d;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.production-ready-button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.dispatch-return-button {
+  border-color: #6b7280;
+  background: #6b7280;
+}
+.dispatch-return-button:hover {
+  background: #4b5563;
+}
+.dispatch-queue-page .production-heading h1 {
+  color: #374151;
+}
+
+/* Destructive action in quotation, bulk and orders lists */
+.quotation-delete-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 7px;
+  padding: 7px 10px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  background: #fff1f2;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.quotation-delete-button:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #991b1b;
+  color: #fff;
+}
+.quotation-delete-button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+/* =========================================================
+   POLISH LAYER
+   Screen-only refinements. Does not touch A4 sizes, page
+   breaks, letterhead geometry or PDF export rules.
+   ========================================================= */
+
+/* ---------- 1. Create/Edit screen: align inline blue leftovers with the green theme ---------- */
+.quotation-page.quotation-create-page,
+.quotation-page.quotation-create-page.bulk-quotation-page {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(220, 238, 224, 0.6), transparent 60%), #eaf3ec;
+}
+
+.quotation-page.quotation-create-page .quotation-toolbar {
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom: 1px solid #d8e7dc;
+  box-shadow: 0 3px 14px rgba(31, 71, 45, 0.07);
+  backdrop-filter: saturate(140%) blur(6px);
+}
+
+.quotation-page.quotation-create-page .quotation-toolbar > div:first-child strong {
+  color: #24583d;
+}
+
+.quotation-page.quotation-create-page .quotation-toolbar > div:first-child span {
+  color: #718276;
+}
+
+.quotation-page.quotation-create-page .ql-select {
+  border-color: #cbded0;
+  background: #fbfefb;
+}
+
+.quotation-page.quotation-create-page .ql-sheet,
+.quotation-page.quotation-create-page.bulk-quotation-page .quotation-letter-content,
+.quotation-page.quotation-create-page.bulk-quotation-page .quotation-details-content {
+  box-shadow: 0 10px 32px rgba(34, 75, 47, 0.12);
+}
+
+/* ---------- 2. Buttons: consistent feel ---------- */
+.quotation-primary-button,
+.quotation-secondary-button,
+.quotation-link-button,
+.quotation-delete-button,
+.production-ready-button,
+.dispatch-return-button {
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease,
+    color 0.15s ease;
+}
+
+.quotation-primary-button:active,
+.quotation-secondary-button:active,
+.production-ready-button:active:not(:disabled),
+.dispatch-return-button:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.quotation-primary-button:disabled,
+.quotation-secondary-button:disabled,
+.dispatch-return-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.production-ready-button:hover:not(:disabled) {
+  background: #166534;
+  box-shadow: 0 3px 9px rgba(22, 101, 52, 0.2);
+}
+
+/* ---------- 3. Management home cards ---------- */
+.quotation-management-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.quotation-management-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: linear-gradient(180deg, #4f9568, #2f7652);
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.quotation-management-card:hover::before,
+.quotation-management-card:focus-visible::before {
+  opacity: 1;
+}
+
+.quotation-management-card:hover .quotation-management-icon {
+  background: #dcefe2;
+}
+
+.quotation-management-icon {
+  transition: background 0.16s ease;
+}
+
+.quotation-management-heading h1 {
+  letter-spacing: -0.4px;
+}
+
+/* ---------- 4. List tables: easier to scan ---------- */
+.quotation-list-table-wrap {
+  max-height: calc(100vh - 260px);
+  overflow: auto;
+}
+
+.quotation-list-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  box-shadow: 0 1px 0 #cfdfd3;
+}
+
+.quotation-list-table td {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
+.quotation-list-table tbody tr {
+  transition: background 0.12s ease;
+}
+
+.quotation-list-table td:first-child {
+  font-weight: 600;
+  color: #24583d;
+}
+
+.quotation-actions-cell {
+  display: table-cell;
+}
+
+.quotation-actions-cell > * + * {
+  margin-left: 4px;
+}
+
+.quotation-delete-button {
+  margin-left: 4px;
+  border-radius: 7px;
+  min-height: 30px;
+}
+
+/* Order item details dropdown */
+.order-items-details summary {
+  cursor: pointer;
+  color: #2c6848;
+  font-weight: 600;
+  font-size: 12px;
+  list-style-position: inside;
+}
+
+.order-items-details[open] summary {
+  margin-bottom: 8px;
+}
+
+.order-items-details-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  background: #fff;
+  border: 1px solid #d6e4d9;
+  border-radius: 6px;
+}
+
+.order-items-details-table th {
+  padding: 7px 9px;
+  text-align: left;
+  background: #eaf4ed;
+  color: #24583d;
+  border-bottom: 1px solid #cfdfd3;
+}
+
+.order-items-details-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid #e8efe9;
+}
+
+/* ---------- 5. Search, sort and filter inputs ---------- */
+.quotation-list-controls select,
+.quotation-page input[type="search"],
+.quotation-page input[type="date"],
+.quotation-page select {
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.quotation-list-controls select:focus,
+.quotation-page input[type="search"]:focus {
+  outline: none;
+  border-color: #4f9568;
+  box-shadow: 0 0 0 3px rgba(47, 118, 82, 0.13);
+}
+
+.quotation-list-controls {
+  color: #3a5141;
+}
+
+.quotation-list-controls select {
+  border-color: #cbded0;
+}
+
+/* ---------- 6. Messages and empty states ---------- */
+.quotation-save-message {
+  display: block;
+  max-width: 1180px;
+  margin: 12px auto;
+  padding: 10px 14px;
+  background: #f0f7f1;
+  border: 1px solid #d2e4d6;
+  border-left: 4px solid #34764f;
+  border-radius: 8px;
+}
+
+.quotation-empty-state,
+.quotation-message {
+  box-shadow: 0 3px 14px rgba(34, 75, 47, 0.04);
+}
+
+.quotation-empty-state {
+  padding: 36px 28px;
+}
+
+/* ---------- 7. Letter editing comfort (screen only) ---------- */
+@media screen {
+  .ql-sheet:not(.pdf-exporting) .ql-input:focus,
+  .ql-sheet:not(.pdf-exporting) textarea:focus {
+    background: #fff !important;
+  }
+
+  .ql-sheet:not(.pdf-exporting) .ql-table tbody tr:hover td {
+    transition: background 0.12s ease;
+  }
+
+  .ql-remove {
+    transition: background 0.15s ease;
+  }
+
+  .ql-link {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .ql-link:hover {
+    color: #20563b;
+  }
+
+  .ql-panel {
+    transition: box-shadow 0.15s ease;
+  }
+
+  .ql-panel:hover {
+    box-shadow: 0 5px 18px rgba(38, 82, 51, 0.07);
+  }
+
+  .ql-panel label {
+    display: block;
+    font-family: Arial, sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: #4a6554;
+  }
+
+  .ql-panel-grid .ql-select {
+    margin-top: 5px;
+  }
+}
+
+/* ---------- 8. Queues: dispatch cards and headings ---------- */
+.production-queue-page .production-heading h1 {
+  letter-spacing: -0.4px;
+}
+
+.dispatch-queue-page section[style*="border-radius: 12px"] {
+  box-shadow: 0 3px 14px rgba(31, 41, 55, 0.05);
+}
+
+.production-status-select {
+  transition: filter 0.15s ease;
+}
+
+.production-status-select:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.production-status-select:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* ---------- 9. Small global touches ---------- */
+.quotation-page ::selection {
+  background: rgba(79, 149, 104, 0.25);
+}
+
+.quotation-page *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.quotation-page *::-webkit-scrollbar-thumb {
+  background: #c5d9cb;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.quotation-page *::-webkit-scrollbar-thumb:hover {
+  background: #a7c9af;
+  background-clip: padding-box;
+  border: 2px solid transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quotation-page * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ---------- 10. Print safety: nothing above may leak into the PDF/print ---------- */
+@media print {
+  .quotation-page ::selection {
+    background: transparent;
+  }
+  .quotation-list-table-wrap {
+    max-height: none;
+    overflow: visible;
+  }
+  .quotation-list-table thead th {
+    position: static;
+  }
+}
+
+/* =========================================================
+   OPTIONAL TERMS (Warranty, Freight & Insurance) and FREIGHT ROW
+   Rows stay editable on screen and are hidden in print / PDF
+   when nothing has been entered.
+   ========================================================= */
+
+.ql-term-row {
+  display: contents;
+}
+
+@media print {
+  .ql-term-empty {
+    display: none !important;
+  }
+}
+.ql-sheet.pdf-exporting .ql-term-empty {
+  display: none !important;
+}
+
+/* "FREIGHT & INSURANCE" is longer than the other labels (desktop only). */
+@media (min-width: 761px) {
+  .ql-terms {
+    grid-template-columns: 150px 13px 1fr;
+  }
 }

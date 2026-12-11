@@ -142,51 +142,6 @@ function Home({
 
   return (
     <div className="portal-container">
-      <style>{`
-        .portal-module-card.red { border-color: #fecaca !important; }
-        .portal-module-card.red .module-icon {
-          color: #b91c1c !important;
-          background: #fee2e2 !important;
-          border-color: #fecaca !important;
-        }
-        .portal-module-card.red .module-arrow {
-          color: #b91c1c !important;
-          background: #fee2e2 !important;
-        }
-        .portal-module-card.red:hover {
-          border-color: #dc2626 !important;
-          box-shadow: 0 12px 30px rgba(185, 28, 28, 0.12) !important;
-        }
-        .portal-module-card.red:hover .module-icon,
-        .portal-module-card.red:hover .module-arrow {
-          color: #fff !important;
-          background: #b91c1c !important;
-        }
-        .portal-module-card.yellow { border-color: #fde68a !important; }
-        .portal-module-card.yellow .module-icon {
-          color: #a16207 !important;
-          background: #fef3c7 !important;
-          border-color: #fde68a !important;
-        }
-        .portal-module-card.yellow .module-arrow {
-          color: #a16207 !important;
-          background: #fef3c7 !important;
-        }
-        .portal-module-card.yellow:hover {
-          border-color: #eab308 !important;
-          box-shadow: 0 12px 30px rgba(161, 98, 7, 0.12) !important;
-        }
-        .portal-module-card.yellow:hover .module-icon,
-        .portal-module-card.yellow:hover .module-arrow {
-          color: #fff !important;
-          background: #ca8a04 !important;
-        }
-        .portal-module-card.grey { border-color: #d1d5db !important; }
-        .portal-module-card.grey .module-icon { color: #4b5563 !important; background: #f3f4f6 !important; border-color: #d1d5db !important; }
-        .portal-module-card.grey .module-arrow { color: #4b5563 !important; background: #f3f4f6 !important; }
-        .portal-module-card.grey:hover { border-color: #6b7280 !important; box-shadow: 0 12px 30px rgba(55, 65, 81, 0.12) !important; }
-        .portal-module-card.grey:hover .module-icon, .portal-module-card.grey:hover .module-arrow { color: #fff !important; background: #4b5563 !important; }
-      `}</style>
       {/* HEADER */}
       <header className="portal-header">
         <div className="portal-brand">

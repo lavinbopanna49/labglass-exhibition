@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import ExcelJS from "exceljs";
 import "./Dashboard.css";
 import "./Dashboard.improvements.css";
+import "./Dashboard.polish.css";
 import { supabase } from "./supabase";
 import {
   LayoutDashboard,
