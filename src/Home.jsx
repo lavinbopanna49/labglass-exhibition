@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import "./Home.css";
+import DeadlinesBox from "./DeadlinesBox";
 
 import {
   LayoutDashboard,
@@ -164,7 +165,7 @@ function Home({
       </header>
 
       {/* MAIN CONTENT */}
-      <main className="portal-main">
+      <main className="portal-main portal-main-wide">
         {/* WELCOME SECTION */}
         <section className="portal-welcome">
           <div className="portal-eyebrow">
@@ -181,93 +182,100 @@ function Home({
           </p>
         </section>
 
-        {userRole === "admin" && <section className="portal-ongoing-orders" style={{ position: "relative", top: "-8px" }}>
-          <div className="portal-orders-heading">
-            <div>
-              <h3>Ongoing Orders</h3>
-            </div>
-            <button type="button" className="portal-view-orders" onClick={onOpenOrders}>
-              View all orders <ArrowUpRight size={16} />
-            </button>
-          </div>
+        <div className="portal-home-layout">
+          <DeadlinesBox
+            isAdmin={userRole === "admin"}
+            onSelect={userRole === "admin" ? onOpenOrders : onOpenProductionQueue}
+          />
 
-          {ordersLoading ? (
-            <div className="portal-orders-empty">Loading ongoing orders...</div>
-          ) : ordersError ? (
-            <div className="portal-orders-empty portal-orders-error">{ordersError}</div>
-          ) : ongoingOrders.length === 0 ? (
-            <div className="portal-orders-empty">No ongoing orders found.</div>
-          ) : (
-            <div className="portal-orders-list">
-              {ongoingOrders.map((order) => (
-                <button key={order.id} type="button" className="portal-order-row" onClick={onOpenOrders}>
-                  <span className="portal-order-icon"><FileText size={18} /></span>
-                  <span className="portal-order-main">
-                    <strong>{order.iso_number || "ISO number pending"}</strong>
-                    <small>Access Through Quotations</small>
-                  </span>
-                  <span className="portal-order-statuses">
-                    {getOrderStatuses(order).map((status) => (
-                      <span key={status} className={`portal-order-status ${getStatusClass(status)}`}>{status}</span>
-                    ))}
-                  </span>
-                  <span className="portal-order-date">{order.quotation_date || "—"}</span>
-                  <ArrowUpRight className="portal-order-arrow" size={17} />
+          <div className="portal-home-content">
+            {userRole === "admin" && <section className="portal-ongoing-orders">
+              <div className="portal-orders-heading">
+                <div>
+                  <h3>Ongoing Orders</h3>
+                </div>
+                <button type="button" className="portal-view-orders" onClick={onOpenOrders}>
+                  View all orders <ArrowUpRight size={16} />
                 </button>
-              ))}
-            </div>
-          )}
-        </section>}
+              </div>
 
-        {/* APPLICATIONS */}
-        <section className="portal-modules">
-          <div className="portal-section-heading">
-            <div>
-              <h3>Your Applications</h3>
-              <p>Select a workspace to get started</p>
-            </div>
+              {ordersLoading ? (
+                <div className="portal-orders-empty">Loading ongoing orders...</div>
+              ) : ordersError ? (
+                <div className="portal-orders-empty portal-orders-error">{ordersError}</div>
+              ) : ongoingOrders.length === 0 ? (
+                <div className="portal-orders-empty">No ongoing orders found.</div>
+              ) : (
+                <div className="portal-orders-list">
+                  {ongoingOrders.map((order) => (
+                    <button key={order.id} type="button" className="portal-order-row" onClick={onOpenOrders}>
+                      <span className="portal-order-icon"><FileText size={18} /></span>
+                      <span className="portal-order-main">
+                        <strong>{order.iso_number || "ISO number pending"}</strong>
+                        <small>Access Through Quotations</small>
+                      </span>
+                      <span className="portal-order-statuses">
+                        {getOrderStatuses(order).map((status) => (
+                          <span key={status} className={`portal-order-status ${getStatusClass(status)}`}>{status}</span>
+                        ))}
+                      </span>
+                      <span className="portal-order-date">{order.quotation_date || "—"}</span>
+                      <ArrowUpRight className="portal-order-arrow" size={17} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>}
 
-            <span className="module-count">{visibleModules.length.toString().padStart(2, "0")} APPLICATIONS</span>
+            {/* APPLICATIONS */}
+            <section className="portal-modules">
+              <div className="portal-section-heading">
+                <div>
+                  <h3>Your Applications</h3>
+                  <p>Select a workspace to get started</p>
+                </div>
+
+                <span className="module-count">{visibleModules.length.toString().padStart(2, "0")} APPLICATIONS</span>
+              </div>
+
+              <div className="portal-module-grid">
+                {visibleModules.map((module) => {
+                  const Icon = module.icon;
+
+                  return (
+                    <button
+                      key={module.number}
+                      type="button"
+                      className={`portal-module-card ${module.color}`}
+                      onClick={module.action}
+                    >
+                      <div className="module-top">
+                        <div className="module-icon">
+                          <Icon size={25} strokeWidth={1.8} />
+                        </div>
+
+                        <span className="module-number">{module.number}</span>
+                      </div>
+
+                      <div className="module-content">
+                        <h2>{module.title}</h2>
+                        <p>{module.description}</p>
+                      </div>
+
+                      <div className="module-bottom">
+                        <span>{module.label}</span>
+
+                        <div className="module-arrow">
+                          <ArrowUpRight size={19} />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           </div>
-
-          <div className="portal-module-grid">
-            {visibleModules.map((module) => {
-              const Icon = module.icon;
-
-              return (
-                <button
-                  key={module.number}
-                  type="button"
-                  className={`portal-module-card ${module.color}`}
-                  onClick={module.action}
-                >
-                  <div className="module-top">
-                    <div className="module-icon">
-                      <Icon size={25} strokeWidth={1.8} />
-                    </div>
-
-                    <span className="module-number">{module.number}</span>
-                  </div>
-
-                  <div className="module-content">
-                    <h2>{module.title}</h2>
-                    <p>{module.description}</p>
-                  </div>
-
-                  <div className="module-bottom">
-                    <span>{module.label}</span>
-
-                    <div className="module-arrow">
-                      <ArrowUpRight size={19} />
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-
+        </div>
       </main>
 
       {/* FOOTER */}
