@@ -2350,3 +2350,33 @@ textarea:focus-visible {
     grid-template-columns: 150px 13px 1fr;
   }
 }
+
+/* Tighter spacing, used by the PDF builder only when a page would otherwise overflow. */
+.quotation-create-page .ql-compact .ql-terms {
+  row-gap: 1px;
+  line-height: 1.25;
+}
+.quotation-create-page .ql-compact .ql-terms-title {
+  margin: 6px 0;
+}
+.quotation-create-page .ql-compact .ql-block {
+  margin-bottom: 4px;
+}
+.quotation-create-page .ql-compact .ql-table th,
+.quotation-create-page .ql-compact .ql-table td {
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+}
+.quotation-create-page .ql-compact .ql-signoff {
+  margin-top: 0 !important;
+}
+.quotation-create-page .ql-compact .ql-gap {
+  margin-top: 4px !important;
+}
+.quotation-create-page .ql-compact .ql-signoff img {
+  height: 64px !important;
+  margin: 2px 0 !important;
+}
+.quotation-create-page .ql-compact .ql-signatory {
+  margin-top: 4px !important;
+}

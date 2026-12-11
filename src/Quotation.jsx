@@ -268,7 +268,8 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
 
     const overflows = (page) => page.el.getBoundingClientRect().height > pageHeightPx + 2;
 
-    // Every page = top blocks + table (optional) + signatory/footer.
+    // Every page = top blocks + table (optional) + footer. The signature is added
+    // only to the page where the quotation ends.
     const addPage = async (topNodes, { withTable = true } = {}) => {
       const el = makeShell();
       makeA4(el);
@@ -287,6 +288,7 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
       }
 
       const signoff = signoffEl.cloneNode(true);
+      signoff.querySelector(".ql-signoff")?.remove();
       el.appendChild(signoff);
       host.appendChild(el);
       await waitForQuotationImages(el);
@@ -294,6 +296,22 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
       const page = { el, section, tbody, signoff };
       pages.push(el);
       return page;
+    };
+
+    const sign = async (page) => {
+      const signed = signoffEl.cloneNode(true);
+      page.signoff.replaceWith(signed);
+      page.signoff = signed;
+      await waitForQuotationImages(page.el);
+    };
+
+    // If a page is slightly too long, tighten its spacing before adding another page.
+    const fits = (page) => {
+      if (!overflows(page)) return true;
+      page.el.classList.add("ql-compact");
+      if (!overflows(page)) return true;
+      page.el.classList.remove("ql-compact");
+      return false;
     };
 
     const discard = (page) => {
@@ -306,14 +324,14 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
     if (!isBulk) {
       const single = await addPage(preBlocks);
       bodyRows.forEach((r) => single.tbody.appendChild(r.cloneNode(true)));
+      await sign(single);
       afterBlocks.forEach((n) => single.el.insertBefore(n.cloneNode(true), single.signoff));
-      fitsOnOnePage = !overflows(single);
+      fitsOnOnePage = fits(single);
 
       if (!fitsOnOnePage) {
         discard(single);
         // Page 1: letterhead, letter and registered-office footer only.
-        const cover = await addPage(preBlocks, { withTable: false });
-        cover.signoff.querySelector(".ql-signoff")?.remove();
+        await addPage(preBlocks, { withTable: false });
       }
     }
 
@@ -350,15 +368,17 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
         summaryRows.forEach((r) => last.tbody.appendChild(r.cloneNode(true)));
       }
 
-      // Terms & conditions go under the table; if they do not fit they get their own page.
-      if (afterBlocks.length) {
-        const nodes = afterBlocks.map((n) => n.cloneNode(true));
-        nodes.forEach((n) => last.el.insertBefore(n, last.signoff));
-        if (overflows(last)) {
-          nodes.forEach((n) => last.el.removeChild(n));
-          const extra = await addPage(contTop, { withTable: false });
-          afterBlocks.forEach((n) => extra.el.insertBefore(n.cloneNode(true), extra.signoff));
-        }
+      // Terms and signature go under the table; if they do not fit they get their own page.
+      await sign(last);
+      const nodes = afterBlocks.map((n) => n.cloneNode(true));
+      nodes.forEach((n) => last.el.insertBefore(n, last.signoff));
+      if (!fits(last)) {
+        nodes.forEach((n) => last.el.removeChild(n));
+        last.signoff.querySelector(".ql-signoff")?.remove();
+        const extra = await addPage(contTop, { withTable: false });
+        await sign(extra);
+        afterBlocks.forEach((n) => extra.el.insertBefore(n.cloneNode(true), extra.signoff));
+        fits(extra);
       }
     }
 
@@ -380,19 +400,38 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
         backgroundColor: "#ffffff",
       });
 
-      // Safety net: if a page is still taller than A4, slice it instead of losing content.
       const pxPerPage = Math.floor((canvas.width * PAGE_H) / PAGE_W);
-      const slices = Math.max(1, Math.ceil((canvas.height - 4) / pxPerPage));
 
-      for (let s = 0; s < slices; s++) {
-        const sliceH = Math.min(pxPerPage, canvas.height - s * pxPerPage);
+      // Up to 25% too tall: shrink it onto one A4 page, so nothing spills onto an extra page.
+      if (canvas.height <= pxPerPage * 1.25) {
+        const scale = Math.min(1, pxPerPage / canvas.height);
+        const width = PAGE_W * scale;
+        if (!firstPage) pdf.addPage();
+        firstPage = false;
+        pdf.addImage(
+          canvas.toDataURL("image/jpeg", 0.98),
+          "JPEG",
+          (PAGE_W - width) / 2,
+          0,
+          width,
+          (canvas.height * width) / canvas.width,
+        );
+        continue;
+      }
+
+      // Much taller than A4 (one enormous block): slice it, and never add a blank slice.
+      for (let top = 0; top < canvas.height; top += pxPerPage) {
+        const sliceH = Math.min(pxPerPage, canvas.height - top);
         const slice = document.createElement("canvas");
         slice.width = canvas.width;
         slice.height = sliceH;
         const ctx = slice.getContext("2d");
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, slice.width, slice.height);
-        ctx.drawImage(canvas, 0, s * pxPerPage, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+        ctx.drawImage(canvas, 0, top, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+
+        const pixels = ctx.getImageData(0, 0, slice.width, slice.height).data;
+        if (!pixels.some((value) => value < 245)) continue;
 
         if (!firstPage) pdf.addPage();
         firstPage = false;
@@ -422,8 +461,8 @@ const DEFAULTS = {
   salutation: "Dear Sir,",
   subject: "Quotation for the supply of Labglass Products",
   intro:
-    "We have pleasure in enclosing herewith our rates wherein we have quoted our competitive rates for the best Quality items taking into consideration the use for which you require these units.\n\nWe hope you will find our rates quote competitive and in line with your requirements and you will place your valuable order with us in the due course.\n\nShould you require any further clarification, please do not hesitate to write to us. We shall send you all particulars immediately on receipt of your letter.",
-  closing: "Awaiting for your valued orders and assuring you of our best services always.",
+    "We have pleasure in enclosing herewith our rates wherein we have quoted our competitive rates for the best Quality items taking into consideration the use for which you require these units.\n\nWe hope you will find our quoted rates competitive and in line with your requirements and you will place your valuable order with us in due course.\n\nShould you require any further clarification, please do not hesitate to write to us. We shall send you all particulars immediately on receipt of your letter.",
+  closing: "Awaiting your valued orders and assuring you of our best services always.",
   prices: "Exclusive of Sales Taxes",
   delivery: "Within 6 - 8 weeks after receipt of PO",
   payments: "100% Against Delivery",
@@ -454,7 +493,7 @@ function TextField({ value, onChange, placeholder, className = "", ...rest }) {
         onChange={(e) => onChange(e.target.value)}
         {...rest}
       />
-      <span className={`print-only ${className}`}>{value}</span>
+      <span className={`print-only ${className}`}>{String(value ?? "").trim()}</span>
     </>
   );
 }
@@ -695,7 +734,9 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
   const [warranty, setWarranty] = useState("");
   const [freightInsurance, setFreightInsurance] = useState("");
 
-  const taxes = `GST @ ${Number(gstRate) || 0}% Extra`;
+  const taxes = `GST @ ${Number(gstRate) || 0}% ${
+    showGstInTotals ? "(included in Grand Total)" : "Extra"
+  }`;
   const quotationDraftKey = "hs-martin-quotation-draft-v1";
   const [draftSavedAt, setDraftSavedAt] = useState("");
 
@@ -4137,7 +4178,11 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
                 placeholder="Designation (optional)"
                 onChange={(e) => updateCustomer("designation", e.target.value)}
               />
-              {customer.designation && <span className="print-only">, {customer.designation}</span>}
+              {customer.designation && (
+                <span className="print-only" style={{ marginLeft: -5 }}>
+                  , {customer.designation.trim()}
+                </span>
+              )}
             </section>
 
             <section className="ql-block ql-row">
@@ -4160,7 +4205,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
                   <p>Thanking You</p>
                   <p className="ql-gap">Yours truly,</p>
                   <p>
-                    <strong>For H.S Martin Process Systems (India) Private Limited</strong>
+                    <strong>For H.S. Martin Process Systems (India) Private Limited</strong>
                   </p>
                   <img
                     src={hsmInsignia}
@@ -4491,7 +4536,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
                 <p>Thanking You</p>
                 <p className="ql-gap">Yours truly,</p>
                 <p>
-                  <strong>For H.S Martin Process Systems (India) Private Limited</strong>
+                  <strong>For H.S. Martin Process Systems (India) Private Limited</strong>
                 </p>
                 <img
                   src={hsmInsignia}
