@@ -11,7 +11,8 @@ import {
   Truck,
   LogOut,
   ArrowUpRight,
-  BriefcaseBusiness
+  BriefcaseBusiness,
+  ClipboardCheck
 } from "lucide-react";
 
 // An order is finished once every allocated item has been dispatched.
@@ -86,13 +87,23 @@ function Home({
       color: "green"
     },
     {
+      title: "Orders",
+      description:
+        "View confirmed customer orders with their complete product and item details.",
+      icon: ClipboardCheck,
+      action: onOpenOrders,
+      label: "Open Orders",
+      number: "03",
+      color: "brown"
+    },
+    {
       title: "Production Queue",
       description:
         "View quotation items allocated to Manufacturing and track the production workload.",
       icon: Factory,
       action: onOpenProductionQueue,
       label: "Open Production Queue",
-      number: "03",
+      number: "04",
       color: "red"
     },
     {
@@ -102,7 +113,7 @@ function Home({
       icon: ShoppingCart,
       action: onOpenTradingQueue,
       label: "Open Trading Queue",
-      number: "04",
+      number: "05",
       color: "yellow"
     },
     {
@@ -111,11 +122,12 @@ function Home({
       icon: Truck,
       action: onOpenDispatch,
       label: "Open Dispatch",
-      number: "05",
+      number: "06",
       color: "grey"
     }
   ];
 
+  // Orders is admin only: employees do not see it.
   const visibleModules = userRole === "admin" ? modules : modules.filter((module) => ["Exhibition Management", "Production Queue", "Dispatch"].includes(module.title));
 
   function getOrderStatuses(order) {

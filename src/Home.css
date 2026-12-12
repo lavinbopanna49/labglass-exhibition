@@ -304,6 +304,12 @@
   --circle-color: #eceff3;
 }
 
+.portal-module-card.brown {
+  --accent: #8b5a2b;
+  --accent-light: #f7efe6;
+  --circle-color: #efdfcc;
+}
+
 /* Decorative corner circle */
 .portal-module-card::before {
   content: "";

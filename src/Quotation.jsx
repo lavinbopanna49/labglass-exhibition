@@ -205,6 +205,42 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
         "flex-direction": "column",
       });
 
+    // Page 1: centre the letter between the letterhead and the signatory.
+    const centreLetter = (el) => {
+      const ref = el.querySelector(".ql-ref");
+      const signoff = el.querySelector(".ql-footer-signoff");
+      if (!ref || !signoff) return;
+
+      // Letter text and address in black (letterhead and footer stay blue)
+      Array.from(el.children).forEach((child) => {
+        if (child === signoff || child.classList.contains("ql-letterhead")) return;
+        [child, ...child.querySelectorAll("*")].forEach((node) =>
+          node.style.setProperty("color", "#000", "important"),
+        );
+      });
+
+      // "Thanking You" and "Yours truly," belong on the last page only
+      signoff.querySelectorAll(".ql-signoff p").forEach((p) => {
+        const text = p.textContent.trim().toLowerCase();
+        if (text === "thanking you" || text.startsWith("yours truly")) p.remove();
+      });
+
+      // Flexible space above the letter; the sign-off block absorbs the rest
+      // and keeps the footer at the bottom of the page.
+      const spacer = document.createElement("div");
+      spacer.style.cssText = "flex:1 1 0;min-height:0;";
+      ref.parentNode.insertBefore(spacer, ref);
+
+      ref.style.setProperty("margin-top", "0", "important");
+      signoff.style.setProperty("margin-top", "0", "important");
+      signoff.style.setProperty("flex", "1.4 1 auto", "important");
+      signoff.style.setProperty("display", "flex", "important");
+      signoff.style.setProperty("flex-direction", "column", "important");
+
+      // A little air between the closing line and the company name
+      signoff.querySelector(".ql-signoff")?.style.setProperty("margin-top", "28px", "important");
+    };
+
     const host = isBulk ? sheet.cloneNode(false) : stage;
     if (isBulk) {
       setStyles(host, { ...plainBox, padding: "0" });
@@ -222,6 +258,7 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
       // Page 1: the covering letter (already has its own letterhead and signatory).
       const letterPage = letterEl.cloneNode(true);
       makeA4(letterPage);
+      centreLetter(letterPage);
       host.appendChild(letterPage);
       pages.push(letterPage);
 
@@ -330,8 +367,10 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
 
       if (!fitsOnOnePage) {
         discard(single);
-        // Page 1: letterhead, letter and registered-office footer only.
-        await addPage(preBlocks, { withTable: false });
+        // Page 1: letterhead, letter, signatory and registered-office footer.
+        const letter = await addPage(preBlocks, { withTable: false });
+        await sign(letter);
+        centreLetter(letter.el);
       }
     }
 
@@ -374,7 +413,6 @@ async function buildQuotationPdf(sheet, isBulk, itemCount) {
       nodes.forEach((n) => last.el.insertBefore(n, last.signoff));
       if (!fits(last)) {
         nodes.forEach((n) => last.el.removeChild(n));
-        last.signoff.querySelector(".ql-signoff")?.remove();
         const extra = await addPage(contTop, { withTable: false });
         await sign(extra);
         afterBlocks.forEach((n) => extra.el.insertBefore(n.cloneNode(true), extra.signoff));
@@ -547,7 +585,8 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
 
   // Screens that belong to Quotation Management. Back / Close from any of them
   // lead to the Quotation Management home, not to the main app home.
-  const MANAGEMENT_MODES = ["all", "bulk", "orders", "allocation", "create", "bulk-create"];
+  // Orders is NOT in this list: it is opened from the main home page.
+  const MANAGEMENT_MODES = ["all", "bulk", "allocation", "create", "bulk-create"];
 
   const historyIndex = () => window.history.state?.quotationIndex ?? 0;
 
@@ -557,10 +596,10 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
       const currentUrl = window.location.pathname + window.location.search + window.location.hash;
       const startMode = initialMode || "home";
       const isDirectManagementEntry =
-        !isEmployee && ["all", "bulk", "orders", "allocation"].includes(startMode);
+        !isEmployee && ["all", "bulk", "allocation"].includes(startMode);
 
       if (isDirectManagementEntry) {
-        // A direct entry such as Orders gets a real Quotation Management
+        // A direct entry such as Bulk Quotations gets a real Quotation Management
         // parent route, followed by the requested management screen.
         window.history.replaceState(
           { ...base, quotationScreen: true, quotationMode: "home", quotationIndex: 0 },
@@ -616,7 +655,7 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
         return;
       }
 
-      // Production / dispatch / trading queues.
+      // Production / dispatch / trading / orders screens.
       if (quotationEntry) {
         setMode(event.state.quotationMode || "home");
         return;
@@ -653,9 +692,9 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
   // Management:
   //   Create / Edit      -> the list it was opened from (or Quotation Home)
   //   Create Bulk        -> Bulk Quotations
-  //   All / Bulk / Orders / Unit Allocation -> Quotation Home
-  // Only the production / dispatch / trading queues (opened from the main
-  // home) and the employee workspace leave the module.
+  //   All / Bulk / Unit Allocation -> Quotation Home
+  // The Orders screen, the production / dispatch / trading queues (opened from
+  // the main home) and the employee workspace leave the module.
   function goBack() {
     if (isEmployee || !MANAGEMENT_MODES.includes(mode)) {
       onCloseRef.current?.();
@@ -1059,11 +1098,6 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
 
   async function openBulkQuotations() {
     navigateQuotationMode("bulk");
-    await loadQuotations();
-  }
-
-  async function openOrders() {
-    navigateQuotationMode("orders");
     await loadQuotations();
   }
 
@@ -1846,12 +1880,6 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
               <span className="quotation-management-icon">▤</span>
               <strong>Bulk Quotations</strong>
               <span>View quotations containing multiple items or long product lists.</span>
-            </button>
-
-            <button type="button" className="quotation-management-card" onClick={openOrders}>
-              <span className="quotation-management-icon">✓</span>
-              <strong>Order Details</strong>
-              <span>View confirmed orders and all products and item information.</span>
             </button>
 
             <button
@@ -3461,7 +3489,8 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
   }
 
   /* ================================================================ */
-  /* ALL QUOTATIONS                                                   */
+  /* ALL QUOTATIONS / BULK QUOTATIONS / ORDERS                        */
+  /* Orders is opened from the main home page, not Quotation Mgmt.    */
   /* ================================================================ */
 
   if (mode === "all" || mode === "bulk" || mode === "orders") {
@@ -3470,57 +3499,58 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
         <div className="quotation-toolbar no-print">
           <div>
             <strong>H.S. MARTIN</strong>
-            <span>Quotation Management</span>
+            <span>{mode === "orders" ? "Orders" : "Quotation Management"}</span>
           </div>
 
           <div className="quotation-toolbar-actions">
             <button type="button" className="quotation-secondary-button" onClick={goBack}>
               Back
             </button>
-            <button
-              type="button"
-              className="quotation-secondary-button"
-              onClick={openAllQuotations}
-            >
-              All Quotations
-            </button>
-            <button
-              type="button"
-              className="quotation-secondary-button"
-              onClick={openBulkQuotations}
-            >
-              Bulk Quotations
-            </button>
-            <button type="button" className="quotation-secondary-button" onClick={openOrders}>
-              Order Details ({ongoingOrders.length})
-            </button>
-            {mode === "bulk" ? (
-              <button
-                type="button"
-                className="quotation-primary-button"
-                onClick={openCreateBulkQuotation}
-              >
-                + Create Bulk Quotation
+            {mode === "orders" ? (
+              <button type="button" className="quotation-secondary-button" onClick={onClose}>
+                Main Home
               </button>
             ) : (
-              <button
-                type="button"
-                className="quotation-primary-button"
-                onClick={openCreateQuotation}
-              >
-                + Create Quotation
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="quotation-secondary-button"
+                  onClick={openAllQuotations}
+                >
+                  All Quotations
+                </button>
+                <button
+                  type="button"
+                  className="quotation-secondary-button"
+                  onClick={openBulkQuotations}
+                >
+                  Bulk Quotations
+                </button>
+                {mode === "bulk" ? (
+                  <button
+                    type="button"
+                    className="quotation-primary-button"
+                    onClick={openCreateBulkQuotation}
+                  >
+                    + Create Bulk Quotation
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="quotation-primary-button"
+                    onClick={openCreateQuotation}
+                  >
+                    + Create Quotation
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
 
         <main className="quotation-list-content">
           <h1>
-            {mode === "orders"
-              ? "Order Details"
-              : mode === "bulk"
-                ? "Bulk Quotations"
-                : "All Quotations"}
+            {mode === "orders" ? "Orders" : mode === "bulk" ? "Bulk Quotations" : "All Quotations"}
           </h1>
           <p className="quotation-list-subtitle">
             {mode === "orders"
@@ -3564,18 +3594,20 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
               </h3>
               <p>
                 {mode === "orders"
-                  ? "Tick Ordered beside a quotation when the customer places an order."
+                  ? "Tick Ordered beside a quotation in All Quotations when the customer places an order."
                   : mode === "bulk"
                     ? "Quotations created from the bulk screen appear here."
                     : "Create your first quotation to see it listed here."}
               </p>
-              <button
-                type="button"
-                className="quotation-primary-button"
-                onClick={mode === "bulk" ? openCreateBulkQuotation : openCreateQuotation}
-              >
-                {mode === "bulk" ? "Create Bulk Quotation" : "Create Quotation"}
-              </button>
+              {mode !== "orders" && (
+                <button
+                  type="button"
+                  className="quotation-primary-button"
+                  onClick={mode === "bulk" ? openCreateBulkQuotation : openCreateQuotation}
+                >
+                  {mode === "bulk" ? "Create Bulk Quotation" : "Create Quotation"}
+                </button>
+              )}
             </div>
           ) : (
             <div className="quotation-list-table-wrap">
@@ -3713,224 +3745,125 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
       className={`quotation-page ql-page quotation-create-page ${mode === "bulk-create" ? "bulk-quotation-page" : ""}`}
     >
       <style>{`
-        .quotation-create-page { background:#e8f3e8; min-height:100vh; }
-        /* Standard and Bulk share the same visual design. Their only
-           difference is the page arrangement used for Bulk PDF output. */
-        .quotation-create-page.bulk-quotation-page { background:#e8f3e8; }
-        .quotation-mode-indicator {
-          max-width:1180px; margin:14px auto 0; padding:10px 14px;
-          display:flex; align-items:center; gap:12px; border-radius:8px;
-          border-left:5px solid #28734a; background:#f5fbf6;
-          color:#24543a; box-sizing:border-box;
-        }
-        .quotation-mode-indicator .mode-tag {
-          flex:0 0 auto; padding:5px 9px; border-radius:5px;
-          background:#28734a; color:#fff; font-size:10px;
-          font-weight:800; letter-spacing:.09em; text-transform:uppercase;
-        }
-        .quotation-mode-indicator strong { display:block; font-size:13px; }
-        .quotation-mode-indicator small { display:block; margin-top:2px; font-size:11px; color:#54715e; }
+/* ===== ONE BLUE + EVEN SPACING ===== */
+.quotation-page.quotation-create-page {
+  --hsm-blue: #1f4e9a;
+  --hsm-tint: #dbe7f6;
+}
 
-        @media(max-width:850px) {
-          .quotation-mode-indicator { margin:10px 10px 0; align-items:flex-start; }
-        }
-        .quotation-create-page .quotation-toolbar { position:sticky; top:0; z-index:20; background:#fff; border-bottom:1px solid #dce5f0; box-shadow:0 3px 14px rgba(15,35,65,.06); }
-        .quotation-create-page .quotation-toolbar > div:first-child { display:flex; flex-direction:column; gap:3px; }
-        .quotation-create-page .quotation-toolbar > div:first-child strong { letter-spacing:.08em; color:#15365b; }
-        .quotation-create-page .quotation-toolbar > div:first-child span { color:#64748b; font-size:12px; }
-        .quotation-create-page .quotation-toolbar-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:9px; }
-        .quotation-create-overview { max-width:1180px; margin:24px auto 16px; padding:22px 26px; border:1px solid #dce6f2; border-radius:14px; background:linear-gradient(115deg,#fff 0%,#f5f9ff 100%); box-shadow:0 8px 24px rgba(25,55,90,.05); display:flex; justify-content:space-between; align-items:center; gap:24px; }
-        .quotation-create-eyebrow { color:#3972ae; font-size:10px; font-weight:800; letter-spacing:.14em; }
-        .quotation-create-overview h1 { margin:5px 0 4px; color:#173a61; font-size:25px; }
-        .quotation-create-overview p { margin:0; color:#64748b; font-size:13px; }
-        .quotation-create-steps { display:flex; align-items:center; gap:9px; color:#94a3b8; white-space:nowrap; font-size:12px; }
-        .quotation-create-steps span { display:flex; align-items:center; gap:6px; }
-        .quotation-create-steps b { color:#64748b; font-weight:600; }
-        .quotation-create-steps .quotation-step-active { color:#fff; background:#245b91; border-radius:20px; padding:7px 11px; }
-        .quotation-create-steps .quotation-step-active b { color:#fff; }
-        .quotation-create-workspace { padding:0 18px 36px; }
-        .quotation-create-page .quotation-customer-panel { max-width:1180px; margin:0 auto 18px; padding:20px 22px; border:1px solid #dce5f0; border-radius:12px; background:#fff; box-shadow:0 5px 18px rgba(15,35,65,.04); }
-        .quotation-create-page .ql-panel-label { color:#183d64; font-size:12px; font-weight:800; letter-spacing:.06em; }
-        .quotation-panel-hint { margin:7px 0 12px; color:#64748b; font-size:12px; line-height:1.5; }
-        .quotation-create-page .ql-select { border:1px solid #d4deea; border-radius:8px; min-height:40px; background:#fbfdff; }
-        .quotation-create-page .ql-panel-grid { margin-top:12px; }
-        .quotation-required-label { display:block; margin:0 0 6px; color:#64748b; font-size:10px; font-weight:800; letter-spacing:.1em; }
-        .quotation-required-label span { margin-left:7px; color:#b45309; font-size:9px; }
-        .quotation-create-page .ql-sheet { margin:20px auto 0; box-shadow:0 10px 35px rgba(15,35,65,.12); }
-        /* Keep the registered-office footer in normal document flow so it can
-           never sit on top of the terms or authorised-signatory block. */
-        /* Keep the sign-off above the registered-office footer. The footer
-           sits at the bottom of the A4 letter when there is spare space, but
-           remains in normal flow if the quotation content grows. */
-        .quotation-create-page .ql-sheet {
-          display: flex !important;
-          flex-direction: column !important;
-          min-height: 297mm !important;
-          height: auto !important;
-          overflow: visible !important;
-          padding-bottom: 10mm !important;
-        }
-        /* A product row that ends a page is not a totals row. */
-        .quotation-create-page .ql-table tbody tr:last-child:not([class]) td {
-          background: transparent !important;
-          color: #1f2933 !important;
-          font-weight: 400 !important;
-          border-top-width: 1px !important;
-          padding-top: 7px !important;
-          padding-bottom: 7px !important;
-        }
-        /* Bulk uses two deliberate A4 pages while retaining the same letterhead,
-           typography, table and footer styles as Standard. */
-        .bulk-quotation-page .ql-sheet {
-          display:block !important;
-          width:210mm !important;
-          min-height:0 !important;
-          height:auto !important;
-          padding:0 !important;
-          box-sizing:border-box !important;
-          overflow:visible !important;
-          background:transparent !important;
-        }
-        /* display:contents keeps Standard's existing document flow unchanged. */
-        .quotation-letter-content,
-        .quotation-details-content {
-          display:contents;
-        }
-        /* Each Bulk block is one A4 page. It is a flex column so the
-           sign-off + registered-office footer can be pinned to the bottom.
-           The PDF is built by capturing each block separately, so the
-           second letterhead always starts page 2. */
-        .bulk-quotation-page .quotation-letter-content,
-        .bulk-quotation-page .quotation-details-content {
-          display:flex;
-          flex-direction:column;
-          width:210mm;
-          min-height:297mm;
-          box-sizing:border-box;
-          padding:15mm 17mm 10mm;
-          background:#fff;
-          overflow:visible;
-        }
+/* All text in the letter: the one blue (fixes the green ref/date/T&C) */
+.quotation-page.quotation-create-page .ql-sheet,
+.quotation-page.quotation-create-page .ql-sheet * {
+  color: var(--hsm-blue) !important;
+}
+.quotation-page.quotation-create-page .ql-sheet ::placeholder {
+  color: #7f9bc8 !important;
+}
 
-        /* Page 2 letterhead. The page break itself is applied to the
-           .quotation-details-content block (see @media print below), so the
-           header has no break of its own. */
-        .bulk-quotation-page .ql-repeated-letterhead {
-          display:flex;
-          break-inside:avoid !important;
-          page-break-inside:avoid !important;
-          margin-bottom:10mm;
-        }
-        .bulk-quotation-page .quotation-letter-closing {
-          margin-bottom:10mm;
-        }
-        /* Pin sign-off + footer to the bottom of page 1 and page 2. */
-        .bulk-quotation-page .quotation-letter-content .ql-footer-signoff,
-        .bulk-quotation-page .quotation-details-content .ql-footer-signoff {
-          margin-top:auto !important;
-        }
-        @media screen {
-          .bulk-quotation-page .quotation-letter-content,
-          .bulk-quotation-page .quotation-details-content {
-            margin:0 auto 16px;
-            box-shadow:0 10px 35px rgba(15,35,65,.12);
-          }
-        }
-        @media print {
-          .bulk-quotation-page .quotation-letter-content,
-          .bulk-quotation-page .quotation-details-content {
-            margin:0 !important;
-            box-shadow:none !important;
-          }
-          .bulk-quotation-page .quotation-details-content {
-            break-before:page;
-            page-break-before:always;
-          }
-        }
-        /* First-page letter spacing: separate the reference from the letterhead
-           and give the customer/subject/body paragraphs a little more breathing room. */
-        .quotation-create-page .quotation-letter-content .ql-letterhead {
-          margin-bottom: 70px !important;
-        }
-        .quotation-create-page .quotation-letter-content .ql-ref {
-          margin-bottom: 30px !important;
-        }
-        .quotation-create-page .quotation-letter-content .ql-address {
-          margin-bottom: 26px !important;
-        }
-        .quotation-create-page .quotation-letter-content .ql-block {
-          margin-bottom: 23px !important;
-        }
-        .quotation-create-page .quotation-letter-content .quotation-letter-closing {
-          margin-bottom: 28px !important;
-        }
+/* Product table: one border colour, two fills */
+.quotation-page.quotation-create-page .ql-sheet .ql-table,
+.quotation-page.quotation-create-page .ql-sheet .ql-table th,
+.quotation-page.quotation-create-page .ql-sheet .ql-table td {
+  border-color: var(--hsm-blue) !important;
+}
+.quotation-page.quotation-create-page .ql-sheet .ql-table th {
+  background: var(--hsm-tint) !important;
+  border-bottom: 2px solid var(--hsm-blue) !important;
+}
+.quotation-page.quotation-create-page .ql-sheet .ql-table tbody tr td {
+  background: #fff !important;
+}
+.quotation-page.quotation-create-page .ql-sheet .ql-table tbody tr.ql-total-row td {
+  background: var(--hsm-tint) !important;
+}
 
-        .quotation-create-page .ql-footer-signoff {
-          display: flex !important;
-          flex-direction: column !important;
-          position: static !important;
-          clear: both !important;
-          float: none !important;
-          width: 100% !important;
-          height: auto !important;
-          min-height: 0 !important;
-          box-sizing: border-box !important;
-          /* Keep the sign-off close to the final paragraph instead of
-             pushing it to the bottom and leaving a large empty gap. */
-          margin: 24px 0 0 !important;
-          padding: 8px 0 0 !important;
-          overflow: visible !important;
-          page-break-inside: avoid !important;
-          break-inside: avoid-page !important;
-        }
-        .quotation-create-page .ql-signoff {
-          order: 1 !important;
-          position: static !important;
-          display: block !important;
-          clear: both !important;
-          float: none !important;
-          margin: 8px 0 0 !important;
-          page-break-inside: avoid !important;
-          break-inside: avoid !important;
-        }
-        .quotation-create-page .ql-footer {
-          order: 2 !important;
-          position: static !important;
-          display: block !important;
-          clear: both !important;
-          float: none !important;
-          width: 100% !important;
-          height: auto !important;
-          min-height: 0 !important;
-          box-sizing: border-box !important;
-          margin: 12px 0 0 !important;
-          padding: 8px 8px 0 !important;
-          line-height: 1.3 !important;
-          text-align: center !important;
-          overflow: visible !important;
-          z-index: auto !important;
-          page-break-inside: avoid !important;
-          break-inside: avoid !important;
-        }
-        @media print {
-          .quotation-create-page .ql-sheet { min-height: 297mm !important; }
-          .quotation-create-page .ql-footer-signoff { page-break-inside: avoid !important; break-inside: avoid-page !important; }
-        }
-        .quotation-create-page .quotation-save-message { max-width:1180px; margin:0 auto 14px; border-radius:9px; }
-        @media(max-width:850px) {
-          .quotation-create-overview { margin:14px 12px; padding:18px; flex-direction:column; align-items:flex-start; }
-          .quotation-create-steps { flex-wrap:wrap; white-space:normal; }
-          .quotation-create-workspace { padding:0 8px 24px; }
-          .quotation-create-page .quotation-toolbar { position:static; }
-          .quotation-create-page .quotation-toolbar-actions { justify-content:flex-start; }
-        }
-        @media print {
-          .quotation-create-overview, .quotation-customer-panel { display:none !important; }
-          .quotation-create-workspace { padding:0 !important; }
-          .quotation-create-page { background:#fff !important; }
-          .quotation-create-page .ql-sheet { box-shadow:none !important; margin:0 auto !important; }
-        }
-      `}</style>
+/* Wrapping for long unbroken text in product cells */
+.quotation-page.quotation-create-page .ql-sheet .ql-table td,
+.quotation-page.quotation-create-page .ql-sheet .ql-table td .ql-pre {
+  min-width: 0 !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
+
+/* Same gap between every block */
+.quotation-page.quotation-create-page .ql-sheet .ql-letterhead {
+  margin: 0 0 24px !important;
+}
+.quotation-page.quotation-create-page .ql-sheet .ql-ref,
+.quotation-page.quotation-create-page .ql-sheet .ql-address,
+.quotation-page.quotation-create-page .ql-sheet .ql-block {
+  margin: 0 0 16px !important;
+}
+.quotation-page.quotation-create-page .ql-sheet .ql-ref .ql-row {
+  margin: 0 0 4px !important;
+}
+.quotation-page.quotation-create-page .ql-sheet .ql-pre {
+  margin: 0 !important;
+  line-height: 1.6 !important;
+}
+
+/* Terms & Conditions */
+.quotation-page.quotation-create-page .ql-sheet .ql-terms-title {
+  margin: 0 0 12px !important;
+  padding-bottom: 6px !important;
+  border-bottom: 1px solid var(--hsm-blue) !important;
+}
+.quotation-page.quotation-create-page .ql-sheet .ql-terms {
+  row-gap: 7px !important;
+}
+
+/* Signatory block */
+.quotation-page.quotation-create-page .ql-sheet .ql-signoff p {
+  margin: 0 0 4px !important;
+}
+.quotation-page.quotation-create-page .ql-sheet .ql-signoff .ql-gap {
+  margin-top: 10px !important;
+}
+.quotation-page.quotation-create-page .ql-sheet .ql-footer-signoff .ql-signoff {
+  margin-bottom: 14px !important;
+}
+
+/* Footer pinned to the bottom of the page */
+.quotation-page.quotation-create-page:not(.bulk-quotation-page) .ql-sheet .ql-footer-signoff {
+  flex: 1 0 auto !important;
+}
+.quotation-page.quotation-create-page .ql-sheet .ql-footer-signoff .ql-footer {
+  margin: auto 0 0 !important;
+  padding-top: 8px !important;
+  border-top: 1px solid var(--hsm-blue) !important;
+  text-wrap: balance;
+}
+
+/* Browser print: stay inside the A4 margins to avoid extra pages */
+@media print {
+  .quotation-page.quotation-create-page .quotation-create-workspace {
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .quotation-page.quotation-create-page:not(.bulk-quotation-page) .ql-sheet {
+    min-height: 265mm !important;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+  .quotation-page.quotation-create-page.bulk-quotation-page .ql-sheet {
+    width: auto !important;
+    min-width: 0 !important;
+    border: 0 !important;
+  }
+  .quotation-page.quotation-create-page.bulk-quotation-page .quotation-letter-content,
+  .quotation-page.quotation-create-page.bulk-quotation-page .quotation-details-content {
+    width: auto !important;
+    min-height: 265mm !important;
+    padding: 0 !important;
+  }
+  .quotation-page.quotation-create-page.bulk-quotation-page .ql-products-page {
+    break-before: auto !important;
+    page-break-before: auto !important;
+  }
+}
+`}</style>
       <div className="quotation-toolbar no-print">
         <div>
           <strong>H.S. MARTIN</strong>
