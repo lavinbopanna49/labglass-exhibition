@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { supabase } from "./supabase";
+import BomManagement from "./BomManagement";
 import agiGroupLogo from "./assets/agi-group-logo.jpg";
 import hsmInsignia from "./assets/hsm-insignia.png";
 import "./Quotation.css";
@@ -1089,6 +1090,10 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
     }
 
     setLoadingQuotations(false);
+  }
+
+  function openBomManagement() {
+    navigateQuotationMode("bom");
   }
 
   async function openAllQuotations() {
@@ -3488,6 +3493,14 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
     );
   }
 
+  if (mode === "bom") {
+    return (
+      <BomManagement
+        onBack={() => navigateQuotationMode("orders", { replace: true })}
+      />
+    );
+  }
+
   /* ================================================================ */
   /* ALL QUOTATIONS / BULK QUOTATIONS / ORDERS                        */
   /* Orders is opened from the main home page, not Quotation Mgmt.    */
@@ -3507,9 +3520,14 @@ export default function Quotation({ onClose, initialMode = "home", userRole = "a
               Back
             </button>
             {mode === "orders" ? (
-              <button type="button" className="quotation-secondary-button" onClick={onClose}>
-                Main Home
-              </button>
+              <>
+                <button type="button" className="quotation-secondary-button" onClick={openBomManagement}>
+                  BOM Management
+                </button>
+                <button type="button" className="quotation-secondary-button" onClick={onClose}>
+                  Main Home
+                </button>
+              </>
             ) : (
               <>
                 <button
